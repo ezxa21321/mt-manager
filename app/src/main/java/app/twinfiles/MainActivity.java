@@ -347,7 +347,7 @@ public class MainActivity extends AppCompatActivity {
             String script = "cd " + q(cwd[0]) + " || exit 1\n" + command + "\necho; echo __CWD__$PWD";
             ProcessBuilder builder = asRoot ? new ProcessBuilder("su", "-c", script)
                     : new ProcessBuilder("sh", "-c", script);
-            Process p = builder.redirectErrorStream(true).start();
+            java.lang.Process p = builder.redirectErrorStream(true).start();
             p.getOutputStream().close();
             Handler timer = new Handler(Looper.getMainLooper());
             timer.postDelayed(p::destroyForcibly, 30000);
@@ -387,7 +387,7 @@ public class MainActivity extends AppCompatActivity {
     private static String q(File f) { return "'" + f.getPath().replace("'", "'\\''") + "'"; }
 
     private static String su(String command) throws IOException {
-        Process p = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+        java.lang.Process p = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         for (int n; (n = p.getInputStream().read(chunk)) != -1; ) bytes.write(chunk, 0, n);
