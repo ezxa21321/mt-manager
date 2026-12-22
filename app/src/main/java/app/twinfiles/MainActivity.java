@@ -412,4 +412,101 @@ public class MainActivity extends AppCompatActivity {
         }
         Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f);
         startActivity(new Intent(Intent.ACTION_VIEW)
-                .setDataAndTyp
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+    }
+
+    private static void unzip(File archive, File out) throws IOException {
+        Files.createDirectory(out.toPath());
+        String base = out.getCanonicalPath() + "/";
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(archive)) {
+            for (java.util.zip.ZipEntry e : Collections.list(z.entries())) {
+                File target = new File(out, e.getName());
+                if (!target.getCanonicalPath().startsWith(base)) continue;
+                if (e.isDirectory()) { Files.createDirectories(target.toPath()); continue; }
+                Files.createDirectories(target.getParentFile().toPath());
+                try (InputStream in = z.getInputStream(e)) { Files.copy(in, target.toPath()); }
+            }
+        }
+    }
+
+    private static void zip(File src, File out) throws IOException {
+        if (out.exists()) throw new IOException("Already exists: " + out.getName());
+        if (out.getCanonicalPath().startsWith(src.getCanonicalPath() + "/"))
+            throw new IOException("Cannot compress a folder into itself");
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(Files.newOutputStream(out.toPath()))) {
+            add(z, src, src.getName());
+        }
+    }
+
+    private static void add(java.util.zip.ZipOutputStream z, File f, String name) throws IOException {
+        if (f.isDirectory()) {
+            z.putNextEntry(new java.util.zip.ZipEntry(name + "/"));
+            File[] children = f.listFiles();
+            if (children == null) throw new IOException("No access: " + f.getName());
+            for (File c : children) add(z, c, name + "/" + c.getName());
+        } else {
+            z.putNextEntry(new java.util.zip.ZipEntry(name));
+            Files.copy(f.toPath(), z);
+        }
+    }
+
+    private boolean newFolder(File parent) {
+        ask("Folder name", "", name -> run(() -> {
+            File f = new File(parent, name);
+            if (rootMode) su("mkdir " + q(f)); else Files.createDirectory(f.toPath());
+        }));
+        return true;
+    }
+
+    private interface Name { void accept(String s); }
+
+    private void ask(String title, String initial, Name done) {
+        EditText input = new EditText(this);
+        input.setText(initial);
+        new MaterialAlertDialogBuilder(this).setTitle(title).setView(input)
+                .setPositiveButton("OK", (d, w) -> {
+                    String s = input.getText().toString().trim();
+                    if (!s.isEmpty() && !s.contains("/") && !s.equals(".") && !s.equals("..")) done.accept(s);
+                }).show();
+    }
+
+    private interface Job { void run() throws IOException; }
+
+    private void run(Job job) {
+        if (busy) { Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show(); return; }
+        busy = true;
+        bar.setSubtitle("Working…");
+        new Thread(() -> {
+            String error = null;
+            try { job.run(); } catch (Exception e) { error = e.toString(); }
+            String result = error;
+            runOnUiThread(() -> {
+                busy = false;
+                bar.setSubtitle(null);
+                if (result != null) Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                reload();
+            });
+        }).start();
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        if (to.exists()) throw new IOException("Already exists: " + to.getName());
+        if ((to.getCanonicalPath() + "/").startsWith(from.getCanonicalPath() + "/"))
+            throw new IOException("Cannot copy a folder into itself");
+        if (from.isDirectory()) {
+            Files.createDirectory(to.toPath());
+            File[] children = from.listFiles();
+            if (children == null) throw new IOException("No access: " + from.getName());
+            for (File c : children) copy(c, new File(to, c.getName()));
+        } else Files.copy(from.toPath(), to.toPath());
+    }
+
+    private static void delete(File f) throws IOException {
+        if (f.isDirectory() && !Files.isSymbolicLink(f.toPath())) {
+            File[] children = f.listFiles();
+            if (children != null) for (File c : children) delete(c);
+        }
+        Files.delete(f.toPath());
+    }
+}
