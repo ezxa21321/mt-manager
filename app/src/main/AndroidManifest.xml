@@ -9,21 +9,21 @@
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
     </activity>
     <activity-alias android:name=".IconPurple" android:targetActivity=".MainActivity" android:exported="true"
-        android:icon="@mipmap/ic_purple" android:enabled="true">
+        android:icon="@mipmap/ic_launcher" android:enabled="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity-alias>
     <activity-alias android:name=".IconBlue" android:targetActivity=".MainActivity" android:exported="true"
-        android:icon="@mipmap/ic_blue" android:enabled="false">
+        android:icon="@mipmap/ic_launcher" android:enabled="false">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity-alias>
     <activity-alias android:name=".IconGreen" android:targetActivity=".MainActivity" android:exported="true"
-        android:icon="@mipmap/ic_green" android:enabled="false">
+        android:icon="@mipmap/ic_launcher" android:enabled="false">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
