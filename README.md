@@ -1,4 +1,4 @@
-# TwinFiles
+# Less Manager
 
 A two-pane file manager for Android, written in Java with Material 3 and dynamic colors. Inspired by dual-window managers such as MT Manager, but written from scratch.
 
@@ -18,6 +18,9 @@ A two-pane file manager for Android, written in Java with Material 3 and dynamic
 - Setting to show or hide dot files
 
 Playback of some formats depends on the device's codecs.
+
+- File search, ZIP contents view, APK signing, SVG viewer
+- Syntax highlighting, font size and app icon settings
 
 ## Requirements
 
