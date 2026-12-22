@@ -1,0 +1,157 @@
+package app.twinfiles;
+
+import android.app.Dialog;
+import android.content.ComponentName;
+import android.security.keystore.*;
+import android.text.*;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.webkit.WebView;
+import android.widget.*;
+import com.android.apksig.ApkSigner;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.security.cert.X509Certificate;
+import java.util.*;
+import java.util.regex.*;
+
+final class Tools {
+    static void editor(MainActivity a, String name, String text, MainActivity.Name save) {
+        Dialog dialog = new Dialog(a, R.style.App);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setFitsSystemWindows(true);
+        MaterialToolbar bar = new MaterialToolbar(a);
+        bar.setTitle(name);
+        EditText input = new EditText(a);
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        input.setTextSize(13);
+        input.setGravity(Gravity.TOP);
+        input.setText(text);
+        bar.getMenu().add("Save").setOnMenuItemClickListener(i -> { save.accept(input.getText().toString()); return true; });
+        bar.getMenu().add("Close").setOnMenuItemClickListener(i -> { dialog.dismiss(); return true; });
+        box.addView(bar);
+        box.addView(input, new LinearLayout.LayoutParams(-1, 0, 1));
+        String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        Runnable paint = () -> highlight(input.getText(), ext);
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+            public void onTextChanged(CharSequence s, int x, int y, int z) { }
+            public void afterTextChanged(Editable s) {
+                input.removeCallbacks(paint);
+                input.postDelayed(paint, 400);
+            }
+        });
+        paint.run();
+        dialog.setContentView(box);
+        dialog.show();
+    }
+
+    private static void highlight(Editable text, String ext) {
+        boolean hash = ext.matches("py|sh|rb|yml|yaml|toml|properties|pl|smali");
+        boolean markup = ext.matches("xml|html|htm|svg");
+        boolean code = hash || markup || ext.matches("java|kt|c|h|cpp|hpp|cs|js|ts|json|go|rs|php|swift|css|gradle|lua|sql");
+        for (ForegroundColorSpan s : text.getSpans(0, text.length(), ForegroundColorSpan.class)) text.removeSpan(s);
+        if (!code || text.length() > 100000) return;
+        paint(text, "\\b(def|class|import|from|return|if|elif|else|for|while|try|except|finally|catch|switch|case|break|continue|public|private|protected|static|final|void|int|long|float|double|boolean|char|new|this|self|fun|val|var|let|const|function|fn|func|struct|package|include|then|fi|do|done|echo|in|and|or|not|true|false|null|None|True|False|lambda|with|as|async|await)\\b", 0xFFC678DD);
+        paint(text, "\\b\\w+(?=\\()", 0xFF61AFEF);
+        paint(text, "\\b\\d+(\\.\\d+)?\\b", 0xFFD19A66);
+        if (markup) paint(text, "</?[\\w:.-]+|/?>", 0xFFE06C75);
+        paint(text, "\"(\\\\.|[^\"\\\\\\n])*\"|'(\\\\.|[^'\\\\\\n])*'", 0xFF98C379);
+        paint(text, markup ? "<!--[\\s\\S]*?-->" : hash ? "(?m)(^|\\s)#.*" : "(?m)(^|\\s)//.*|/\\*[\\s\\S]*?\\*/", 0xFF7F848E);
+    }
+
+    private static void paint(Editable text, String regex, int color) {
+        Matcher m = Pattern.compile(regex).matcher(text);
+        while (m.find()) text.setSpan(new ForegroundColorSpan(color), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    static void viewZip(MainActivity a, File f) {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(f)) {
+            List<String> names = new ArrayList<>();
+            for (java.util.zip.ZipEntry e : Collections.list(zip.entries()))
+                names.add(e.getName() + "  (" + e.getSize() + " B)");
+            new MaterialAlertDialogBuilder(a).setTitle(f.getName()).setItems(names.toArray(new String[0]), null)
+                    .setPositiveButton("Close", null).show();
+        } catch (IOException e) { a.toast(e.getMessage()); }
+    }
+
+    static void svg(MainActivity a, File f) {
+        try {
+            WebView web = new WebView(a);
+            web.getSettings().setBlockNetworkLoads(true);
+            web.getSettings().setAllowFileAccess(false);
+            web.loadData(android.util.Base64.encodeToString(Files.readAllBytes(f.toPath()), 0), "image/svg+xml", "base64");
+            new MaterialAlertDialogBuilder(a).setTitle(f.getName()).setView(web).setPositiveButton("Close", null).show();
+        } catch (IOException e) { a.toast(e.getMessage()); }
+    }
+
+    static void sign(MainActivity a, File apk) {
+        File key = new File(a.getFilesDir(), "sign.p12");
+        if (!key.exists()) { a.run(() -> signWith(apk, null, null)); return; }
+        a.ask("Keystore password", "", pass -> a.run(() -> signWith(apk, key, pass.toCharArray())));
+    }
+
+    private static void signWith(File apk, File file, char[] pass) throws IOException {
+        File out = new File(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "_signed.apk");
+        if (out.exists()) throw new IOException("Already exists: " + out.getName());
+        try {
+            KeyStore store = KeyStore.getInstance(file == null ? "AndroidKeyStore" : "PKCS12");
+            if (file == null) {
+                store.load(null);
+                if (!store.containsAlias("less")) {
+                    KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
+                    gen.initialize(new KeyGenParameterSpec.Builder("less", KeyProperties.PURPOSE_SIGN)
+                            .setKeySize(2048)
+                            .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
+                            .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1).build());
+                    gen.generateKeyPair();
+                }
+            } else {
+                try (InputStream in = Files.newInputStream(file.toPath())) { store.load(in, pass); }
+            }
+            String alias = file == null ? "less" : store.aliases().nextElement();
+            PrivateKey key = (PrivateKey) store.getKey(alias, pass);
+            X509Certificate cert = (X509Certificate) store.getCertificate(alias);
+            ApkSigner.SignerConfig config = new ApkSigner.SignerConfig.Builder("CERT", key, List.of(cert)).build();
+            new ApkSigner.Builder(List.of(config)).setInputApk(apk).setOutputApk(out).build().sign();
+        } catch (Exception e) { throw new IOException("Signing failed: " + e.getMessage(), e); }
+    }
+
+    static void search(MainActivity a, File dir) {
+        a.ask("Search in this folder", "", query -> {
+            List<File> found = new ArrayList<>();
+            a.run(() -> walk(dir, query.toLowerCase(Locale.ROOT), found), () -> {
+                String[] names = found.stream().map(f -> f.getPath().substring(dir.getPath().length())).toArray(String[]::new);
+                new MaterialAlertDialogBuilder(a).setTitle("Found: " + names.length)
+                        .setItems(names, (d, i) -> a.reveal(found.get(i).getParentFile()))
+                        .setPositiveButton("Close", null).show();
+            });
+        });
+    }
+
+    private static void walk(File dir, String query, List<File> found) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (found.size() >= 200) return;
+            if (f.getName().toLowerCase(Locale.ROOT).contains(query)) found.add(f);
+            if (f.isDirectory() && !Files.isSymbolicLink(f.toPath())) walk(f, query, found);
+        }
+    }
+
+    static void chooseIcon(MainActivity a) {
+        String[] names = {"Purple", "Blue", "Green"};
+        new MaterialAlertDialogBuilder(a).setTitle("App icon").setItems(names, (d, chosen) -> {
+            for (int step = 0; step < names.length; step++) {
+                int i = (chosen + step) % names.length;
+                a.getPackageManager().setComponentEnabledSetting(
+                        new ComponentName(a, "app.twinfiles.Icon" + names[i]), i == chosen ? 1 : 2, 1);
+            }
+        }).show();
+    }
+}

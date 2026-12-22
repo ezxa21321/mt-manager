@@ -17,44 +17,56 @@ public class MainActivity extends AppCompatActivity {
     private final Pane[] panes = new Pane[2];
     private MaterialToolbar bar;
     private boolean busy, rootMode, showHidden;
+    private int active;
     private final Set<File> rootDirs = new HashSet<>();
 
     private class Pane {
         File root = Environment.getExternalStorageDirectory();
         File dir = root;
         final List<File> files = new ArrayList<>();
-        final ArrayAdapter<String> adapter = new ArrayAdapter<String>(MainActivity.this, android.R.layout.simple_list_item_1) {
+        final Deque<File> back = new ArrayDeque<>(), forward = new ArrayDeque<>();
+        final BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return files.size() + 1; }
+            @Override public Object getItem(int pos) { return pos; }
+            @Override public long getItemId(int pos) { return pos; }
             @Override public View getView(int pos, View old, ViewGroup parent) {
-                TextView row = (TextView) super.getView(pos, old, parent);
-                boolean folder = pos == 0 || isDir(files.get(pos - 1));
-                row.setCompoundDrawablesRelativeWithIntrinsicBounds(folder ? R.drawable.ic_folder : R.drawable.ic_file, 0, 0, 0);
-                row.setCompoundDrawablePadding(16);
-                return row;
+                return row(pos == 0 ? null : files.get(pos - 1));
             }
         };
-        final TextView path = new TextView(MainActivity.this);
+        ListView list;
 
         View build(int index) {
-            LinearLayout box = new LinearLayout(MainActivity.this);
-            box.setOrientation(LinearLayout.VERTICAL);
-            path.setPadding(16, 16, 16, 16);
-            path.setSingleLine();
-            path.setEllipsize(android.text.TextUtils.TruncateAt.START);
-            ListView list = new ListView(MainActivity.this);
+            list = new ListView(MainActivity.this);
+            list.setDivider(null);
             list.setAdapter(adapter);
-            list.setOnItemClickListener((p, v, pos, id) -> {
-                if (pos == 0) { if (!dir.equals(root)) dir = dir.getParentFile(); }
-                else if (isDir(files.get(pos - 1))) dir = files.get(pos - 1);
+            list.setOnTouchListener((v, e) -> { activate(index); return false; });
+            list.setOnItemClickListener((parent, v, pos, id) -> {
+                if (pos == 0) up();
+                else if (isDir(files.get(pos - 1))) go(files.get(pos - 1));
                 else open(files.get(pos - 1), panes[1 - index].dir);
-                load();
             });
-            list.setOnItemLongClickListener((p, v, pos, id) -> {
+            list.setOnItemLongClickListener((parent, v, pos, id) -> {
                 if (pos > 0) actions(files.get(pos - 1), panes[1 - index].dir);
                 return true;
             });
-            box.addView(path);
-            box.addView(list);
-            return box;
+            return list;
+        }
+
+        void go(File target) {
+            if (target.equals(dir)) return;
+            back.push(dir);
+            forward.clear();
+            dir = target;
+            load();
+        }
+
+        void up() { if (!dir.equals(root) && dir.getParentFile() != null) go(dir.getParentFile()); }
+
+        void step(Deque<File> from, Deque<File> to) {
+            if (from.isEmpty()) return;
+            to.push(dir);
+            dir = from.pop();
+            load();
         }
 
         void load() {
@@ -75,36 +87,164 @@ public class MainActivity extends AppCompatActivity {
                 if (found != null) Collections.addAll(files, found);
             }
             if (!showHidden) files.removeIf(f -> f.getName().startsWith("."));
-            files.sort(Comparator.comparing((File f) -> !isDir(f))
-                    .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
-            path.setText(dir.getPath());
-            adapter.clear();
-            adapter.add("..");
-            for (File f : files) adapter.add(f.getName());
+            int sort = prefs().getInt("sort", 0);
+            Comparator<File> order = Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER);
+            if (sort == 1) order = Comparator.comparingLong(File::lastModified).reversed().thenComparing(order);
+            if (sort == 2) order = Comparator.comparingLong(File::length).reversed().thenComparing(order);
+            Comparator<File> folders = Comparator.comparing(f -> !isDir(f));
+            files.sort(folders.thenComparing(order));
+            adapter.notifyDataSetChanged();
+            updateBar();
         }
     }
 
+    private android.content.SharedPreferences prefs() { return getPreferences(MODE_PRIVATE); }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private View row(File f) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(5), dp(4), dp(4), dp(4));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(icon(f));
+        icon.setBackgroundResource(R.drawable.bg_icon);
+        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setPadding(dp(6), 0, 0, 0);
+        TextView name = new TextView(this);
+        name.setText(f == null ? ".." : f.getName());
+        name.setTextSize(14);
+        name.setMaxLines(2);
+        text.addView(name);
+        if (f != null && f.lastModified() > 0 && prefs().getBoolean("dates", true)) {
+            TextView date = new TextView(this);
+            date.setText(new java.text.SimpleDateFormat("yy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified())));
+            date.setTextSize(11);
+            date.setAlpha(0.6f);
+            text.addView(date);
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        return row;
+    }
+
+    private int icon(File f) {
+        if (f == null || isDir(f)) return R.drawable.ic_folder;
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return R.drawable.ic_image;
+        if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) return R.drawable.ic_audio;
+        if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) return R.drawable.ic_video;
+        if (n.matches(".*\\.(zip|jar|rar|7z)")) return R.drawable.ic_archive;
+        if (n.endsWith(".apk")) return R.drawable.ic_apk;
+        return R.drawable.ic_file;
+    }
+
+    private void activate(int index) {
+        if (active == index) return;
+        active = index;
+        updateBar();
+    }
+
+    private void updateBar() {
+        if (panes[0] == null || panes[1] == null || panes[0].list == null || panes[1].list == null) return;
+        Pane pane = panes[active];
+        int folders = 0;
+        for (File f : pane.files) if (isDir(f)) folders++;
+        bar.setTitle((rootMode ? "# " : "") + pane.dir.getPath());
+        String memory = "";
+        try {
+            StatFs stat = new StatFs(pane.dir.getPath());
+            memory = String.format(Locale.US, "  Storage: %.1fG/%.1fG",
+                    (stat.getTotalBytes() - stat.getAvailableBytes()) / 1e9, stat.getTotalBytes() / 1e9);
+        } catch (IllegalArgumentException ignored) { }
+        bar.setSubtitle("Folders: " + folders + "  Files: " + (pane.files.size() - folders) + memory);
+        for (int i = 0; i < 2; i++) panes[i].list.setBackgroundColor(i == active ? 0x18888888 : 0);
+    }
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        android.content.res.Configuration config = new android.content.res.Configuration(base.getResources().getConfiguration());
+        config.fontScale = base.getSharedPreferences("MainActivity", 0).getInt("font", 14) / 14f;
+        super.attachBaseContext(base.createConfigurationContext(config));
+    }
+
     @Override protected void onCreate(Bundle state) {
+        getDelegate().setLocalNightMode(nightMode(prefs().getInt("theme", 2)));
         super.onCreate(state);
-        showHidden = getPreferences(MODE_PRIVATE).getBoolean("hidden", false);
+        showHidden = prefs().getBoolean("hidden", false);
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setFitsSystemWindows(true);
         bar = new MaterialToolbar(this);
-        bar.setTitle("TwinFiles");
-        bar.getMenu().add("New folder (left)").setOnMenuItemClickListener(i -> newFolder(panes[0].dir));
-        bar.getMenu().add("New folder (right)").setOnMenuItemClickListener(i -> newFolder(panes[1].dir));
-        bar.getMenu().add("Root on/off").setOnMenuItemClickListener(i -> toggleRoot());
-        bar.getMenu().add("Terminal").setOnMenuItemClickListener(i -> terminal());
+        bar.setTitleTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        bar.setNavigationIcon(R.drawable.ic_menu);
+        bar.setNavigationOnClickListener(v -> places());
+        bar.getMenu().add("Search").setIcon(R.drawable.ic_search).setOnMenuItemClickListener(i -> {
+            if (rootMode) toast("Search is not available in root mode"); else Tools.search(this, panes[active].dir);
+            return true;
+        }).setShowAsAction(2);
         bar.getMenu().add("Settings").setOnMenuItemClickListener(i -> settings());
+        bar.getMenu().add("Terminal").setOnMenuItemClickListener(i -> terminal());
+        bar.getMenu().add("Root on/off").setOnMenuItemClickListener(i -> toggleRoot());
         screen.addView(bar);
         LinearLayout row = new LinearLayout(this);
+        rootMode = state != null && state.getBoolean("root");
         for (int i = 0; i < 2; i++) {
             panes[i] = new Pane();
+            if (rootMode) panes[i].root = new File("/");
+            if (state != null) panes[i].dir = new File(state.getString("dir" + i, panes[i].dir.getPath()));
             row.addView(panes[i].build(i), new LinearLayout.LayoutParams(0, -1, 1));
         }
         screen.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
+        int[] icons = {R.drawable.ic_back, R.drawable.ic_forward, R.drawable.ic_add, R.drawable.ic_swap, R.drawable.ic_up};
+        String[] labels = {"Back", "Forward", "New", "Open in other pane", "Up"};
+        Runnable[] taps = {
+                () -> panes[active].step(panes[active].back, panes[active].forward),
+                () -> panes[active].step(panes[active].forward, panes[active].back),
+                this::create,
+                () -> panes[1 - active].go(panes[active].dir),
+                () -> panes[active].up()};
+        LinearLayout bottom = new LinearLayout(this);
+        for (int i = 0; i < icons.length; i++) {
+            Runnable tap = taps[i];
+            ImageButton button = new ImageButton(this);
+            button.setImageResource(icons[i]);
+            button.setContentDescription(labels[i]);
+            button.setBackgroundColor(0);
+            button.setOnClickListener(v -> tap.run());
+            bottom.addView(button, new LinearLayout.LayoutParams(0, dp(56), 1));
+        }
+        screen.addView(bottom);
         setContentView(screen);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("root", rootMode);
+        for (int i = 0; i < 2; i++) state.putString("dir" + i, panes[i].dir.getPath());
+    }
+
+    private static int nightMode(int choice) {
+        return choice == 0 ? -1 : choice == 1 ? 1 : 2;
+    }
+
+    private void places() {
+        String[] names = {"Internal storage", "Download", "DCIM", "Music", "Documents"};
+        String[] folders = {"", "Download", "DCIM", "Music", "Documents"};
+        new MaterialAlertDialogBuilder(this).setTitle("Go to").setItems(names, (d, i) ->
+                panes[active].go(new File(Environment.getExternalStorageDirectory(), folders[i]))).show();
+    }
+
+    private void create() {
+        File parent = panes[active].dir;
+        new MaterialAlertDialogBuilder(this).setTitle("New").setItems(new String[]{"Folder", "File"}, (d, i) -> {
+            if (i == 0) newFolder(parent);
+            else ask("File name", "", name -> run(() -> {
+                File f = new File(parent, name);
+                if (rootMode) su("[ ! -e " + q(f) + " ] && touch " + q(f)); else Files.createFile(f.toPath());
+            }));
+        }).show();
     }
 
     @Override protected void onResume() {
@@ -161,14 +301,36 @@ public class MainActivity extends AppCompatActivity {
         if (view(f, n)) return;
         if (n.endsWith(".apk")) {
             new MaterialAlertDialogBuilder(this).setTitle(f.getName())
-                    .setItems(new String[]{"Install", "Extract →"}, (d, w) -> {
-                        if (w == 0) install(f); else run(() -> unzip(f, new File(otherDir, f.getName() + "_files")));
+                    .setItems(new String[]{"Install", "View contents", "Extract", "Sign"}, (d, w) -> {
+                        if (w == 0) install(f);
+                        if (w == 1) Tools.viewZip(this, f);
+                        if (w == 2) run(() -> unzip(f, new File(otherDir, f.getName() + "_files")));
+                        if (w == 3) Tools.sign(this, f);
                     }).show();
-        } else if (n.endsWith(".zip") || n.endsWith(".jar")) {
-            new MaterialAlertDialogBuilder(this).setTitle("Extract to the other pane?")
+        } else if (n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apks")) {
+            new MaterialAlertDialogBuilder(this).setTitle(f.getName())
+                    .setItems(new String[]{"View contents", "Extract"}, (d, w) -> {
+                        if (w == 0) Tools.viewZip(this, f);
+                        else run(() -> unzip(f, new File(otherDir, f.getName() + "_files")));
+                    }).show();
+        } else if (n.endsWith(".svg")) {
+            Tools.svg(this, f);
+        } else if (n.endsWith(".p12") || n.endsWith(".pfx")) {
+            new MaterialAlertDialogBuilder(this).setTitle("Use this key for signing?")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Extract", (d, w) ->
-                            run(() -> unzip(f, new File(otherDir, f.getName() + "_files")))).show();
+                    .setPositiveButton("Import", (d, w) -> run(() -> Files.copy(f.toPath(),
+                            new File(getFilesDir(), "sign.p12").toPath(),
+                            StandardCopyOption.REPLACE_EXISTING))).show();
+        } else if (n.endsWith(".sh")) {
+            new MaterialAlertDialogBuilder(this).setTitle(f.getName())
+                    .setItems(new String[]{"Edit", "Run"}, (d, w) -> {
+                        if (w == 0) edit(f, f);
+                        else run(() -> {
+                            String out = exec("sh " + q(f), new File[]{f.getParentFile()}, rootMode);
+                            runOnUiThread(() -> new MaterialAlertDialogBuilder(this).setTitle("Output")
+                                    .setMessage(out).setPositiveButton("Close", null).show());
+                        });
+                    }).show();
         } else if (f.length() > 256 * 1024) {
             hex(f);
         } else edit(f, f);
@@ -176,22 +338,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void edit(File f, File target) {
         try {
-            EditText text = new EditText(this);
-            text.setText(java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(f.toPath()))).toString());
-            text.setTypeface(android.graphics.Typeface.MONOSPACE);
-            text.setGravity(Gravity.TOP);
-            new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setView(text)
-                    .setNegativeButton("Close", null)
-                    .setPositiveButton("Save", (d, w) -> {
-                        String body = text.getText().toString();
-                        run(() -> {
-                            Files.write(f.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                            if (!f.equals(target)) su("cat " + q(f) + " > " + q(target));
-                        });
-                    }).show();
-        } catch (IOException e) {
-            hex(f);
-        }
+            String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(f.toPath()))).toString();
+            Tools.editor(this, f.getName(), text, body -> run(() -> {
+                Files.write(f.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                if (!f.equals(target)) su("cat " + q(f) + " > " + q(target));
+            }));
+        } catch (IOException e) { hex(f); }
     }
 
     private boolean view(File f, String n) {
@@ -233,14 +386,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean settings() {
-        boolean[] checked = { showHidden };
-        new MaterialAlertDialogBuilder(this).setTitle("Settings")
-                .setMultiChoiceItems(new String[]{"Show hidden files"}, checked, (d, i, on) -> {
-                    showHidden = on;
-                    getPreferences(MODE_PRIVATE).edit().putBoolean("hidden", on).apply();
-                    reload();
-                })
-                .setPositiveButton("Close", null).show();
+        String[] sorts = {"name", "date", "size"}, themes = {"system", "light", "dark"};
+        String[] items = {
+                "Show hidden files: " + (showHidden ? "on" : "off"),
+                "Show dates: " + (prefs().getBoolean("dates", true) ? "on" : "off"),
+                "Sort by: " + sorts[prefs().getInt("sort", 0)],
+                "Theme: " + themes[prefs().getInt("theme", 2)],
+                "Font size: " + prefs().getInt("font", 14) + " sp",
+                "App icon"};
+        new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
+            android.content.SharedPreferences.Editor edit = prefs().edit();
+            if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
+            if (i == 1) edit.putBoolean("dates", !prefs().getBoolean("dates", true));
+            if (i == 2) edit.putInt("sort", (prefs().getInt("sort", 0) + 1) % 3);
+            int theme = (prefs().getInt("theme", 2) + 1) % 3;
+            if (i == 3) edit.putInt("theme", theme);
+            if (i == 4) edit.putInt("font", prefs().getInt("font", 14) >= 20 ? 12 : prefs().getInt("font", 14) + 1);
+            edit.apply();
+            if (i == 3) getDelegate().setLocalNightMode(nightMode(theme));
+            if (i == 4) { recreate(); return; }
+            if (i == 5) { Tools.chooseIcon(this); return; }
+            reload();
+            settings();
+        }).setPositiveButton("Close", null).show();
         return true;
     }
 
@@ -305,7 +473,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean terminal() {
-        final File[] cwd = { panes[0].dir };
+        final File[] cwd = { panes[active].dir };
         final boolean asRoot = rootMode;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -342,7 +510,7 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    private static String exec(String command, File[] cwd, boolean asRoot) {
+    static String exec(String command, File[] cwd, boolean asRoot) {
         try {
             String script = "cd " + q(cwd[0]) + " || exit 1\n" + command + "\necho; echo __CWD__$PWD";
             ProcessBuilder builder = asRoot ? new ProcessBuilder("su", "-c", script)
@@ -374,15 +542,16 @@ public class MainActivity extends AppCompatActivity {
         for (Pane p : panes) {
             p.root = rootMode ? new File("/") : Environment.getExternalStorageDirectory();
             p.dir = Environment.getExternalStorageDirectory();
+            p.back.clear();
+            p.forward.clear();
         }
-        bar.setTitle(rootMode ? "TwinFiles [root]" : "TwinFiles");
         reload();
         return true;
     }
 
     private boolean isDir(File f) { return rootMode ? rootDirs.contains(f) : f.isDirectory(); }
 
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     private static String q(File f) { return "'" + f.getPath().replace("'", "'\\''") + "'"; }
 
@@ -459,9 +628,9 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    private interface Name { void accept(String s); }
+    interface Name { void accept(String s); }
 
-    private void ask(String title, String initial, Name done) {
+    void ask(String title, String initial, Name done) {
         EditText input = new EditText(this);
         input.setText(initial);
         new MaterialAlertDialogBuilder(this).setTitle(title).setView(input)
@@ -471,9 +640,13 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
-    private interface Job { void run() throws IOException; }
+    interface Job { void run() throws IOException; }
 
-    private void run(Job job) {
+    void reveal(File folder) { panes[active].go(folder); }
+
+    void run(Job job) { run(job, null); }
+
+    void run(Job job, Runnable then) {
         if (busy) { Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show(); return; }
         busy = true;
         bar.setSubtitle("Working…");
@@ -486,6 +659,7 @@ public class MainActivity extends AppCompatActivity {
                 bar.setSubtitle(null);
                 if (result != null) Toast.makeText(this, result, Toast.LENGTH_LONG).show();
                 reload();
+                if (then != null && result == null) then.run();
             });
         }).start();
     }
