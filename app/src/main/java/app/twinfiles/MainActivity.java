@@ -138,6 +138,7 @@ public class MainActivity extends AppCompatActivity {
         if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) return R.drawable.ic_video;
         if (n.matches(".*\\.(zip|jar|rar|7z)")) return R.drawable.ic_archive;
         if (n.endsWith(".apk")) return R.drawable.ic_apk;
+        if (n.endsWith(".xml")) return R.drawable.ic_xml;
         return R.drawable.ic_file;
     }
 
@@ -299,6 +300,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (view(f, n)) return;
+        if (n.endsWith(".xml")) { xmlTools(f); return; }
         if (n.endsWith(".apk")) {
             new MaterialAlertDialogBuilder(this).setTitle(f.getName())
                     .setItems(new String[]{"Install", "View contents", "Extract", "Sign"}, (d, w) -> {
@@ -334,6 +336,39 @@ public class MainActivity extends AppCompatActivity {
         } else if (f.length() > 256 * 1024) {
             hex(f);
         } else edit(f, f);
+    }
+
+    private void xmlTools(File f) {
+        new MaterialAlertDialogBuilder(this).setTitle(f.getName())
+                .setItems(new String[]{"Open as text", "Decompile", "String list"}, (d, w) -> {
+                    try {
+                        if (w == 0) {
+                            if (Axml.isBinary(Axml.read(f))) toast("Binary XML: use Decompile");
+                            else edit(f, f);
+                        }
+                        if (w == 1) decompile(f);
+                        if (w == 2) stringList(f);
+                    } catch (IOException e) { toast(e.getMessage()); }
+                }).show();
+    }
+
+    private void decompile(File f) throws IOException {
+        byte[] data = Axml.read(f);
+        if (!Axml.isBinary(data)) { toast("This XML is already text"); edit(f, f); return; }
+        File out = new File(f.getParentFile(), f.getName().replaceAll("(?i)\\.xml$", "") + "_decoded.xml");
+        Tools.editor(this, out.getName(), new Axml(data).xml, body -> run(() ->
+                Files.write(out.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+    }
+
+    private void stringList(File f) throws IOException {
+        String[] items = Axml.list(f).toArray(new String[0]);
+        new MaterialAlertDialogBuilder(this).setTitle("Strings: " + items.length)
+                .setItems(items, (d, i) -> {
+                    android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("string", items[i]));
+                    toast("Copied");
+                })
+                .setPositiveButton("Close", null).show();
     }
 
     private void edit(File f, File target) {
