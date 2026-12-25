@@ -48,6 +48,7 @@ final class Thumbs {
         view.setPadding(0, 0, 0, 0);
         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.setClipToOutline(true);
+        view.clearColorFilter();
         view.setImageBitmap(bitmap);
         view.setVisibility(android.view.View.VISIBLE);
     }

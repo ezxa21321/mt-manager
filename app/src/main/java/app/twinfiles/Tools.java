@@ -71,15 +71,15 @@ final class Tools {
             to.push(e);
         };
 
-        add(bar, "Edit", () -> {
+        add(bar, "Edit", R.drawable.ic_edit, () -> {
             input.setFocusableInTouchMode(true);
             input.requestFocus();
             a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(input, 0);
             status.run();
         });
-        add(bar, "Undo", () -> step.accept(undo, redo));
-        add(bar, "Redo", () -> step.accept(redo, undo));
-        add(bar, "Save", () -> {
+        add(bar, "Undo", R.drawable.ic_undo, () -> step.accept(undo, redo));
+        add(bar, "Redo", R.drawable.ic_redo, () -> step.accept(redo, undo));
+        add(bar, "Save", R.drawable.ic_save, () -> {
             saved[0] = input.getText().toString();
             save.accept(saved[0]);
             status.run();
@@ -128,8 +128,9 @@ final class Tools {
         Edit(int start, String removed, String added) { this.start = start; this.removed = removed; this.added = added; }
     }
 
-    private static void add(MaterialToolbar bar, String title, Runnable action) {
+    private static void add(MaterialToolbar bar, String title, int icon, Runnable action) {
         android.view.MenuItem item = bar.getMenu().add(title);
+        item.setIcon(icon);
         item.setShowAsAction(2);
         item.setOnMenuItemClickListener(i -> { action.run(); return true; });
     }
