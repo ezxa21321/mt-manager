@@ -1,6 +1,10 @@
 package app.twinfiles;
 
 import android.graphics.*;
+import android.util.Xml;
+import androidx.core.graphics.PathParser;
+import org.xmlpull.v1.XmlPullParser;
+import java.io.StringReader;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -23,13 +27,18 @@ final class Thumbs {
         if (ready != null) { show(view, ready); return; }
         worker.execute(() -> {
             try {
-                Bitmap made = xml ? text(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
+                Bitmap made = xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                     float scale = Math.min(1f, 128f / Math.max(w, h));
                     d.setTargetSize(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
                 });
+                if (made == null) return;
                 cache.put(key, made);
-                main.post(() -> show(view, made));
+                main.post(() -> {
+                    show(view, made);
+                    view.setAlpha(0f);
+                    view.animate().alpha(1f).setDuration(180);
+                });
             } catch (Exception ignored) { }
         });
     }
@@ -41,20 +50,83 @@ final class Thumbs {
         view.setImageBitmap(bitmap);
     }
 
-    private static Bitmap text(File f) throws Exception {
+    /** Draws vector and shape drawables; returns null for other XML. */
+    private static Bitmap render(File f) throws Exception {
         byte[] data = Axml.read(f);
         String body = Axml.isBinary(data) ? new Axml(data).xml : new String(data, StandardCharsets.UTF_8);
-        Bitmap bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        XmlPullParser x = Xml.newPullParser();
+        x.setInput(new StringReader(body));
+        Bitmap bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(0xFF1E1E1E);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setTextSize(9);
-        paint.setTypeface(Typeface.MONOSPACE);
-        String[] lines = body.split("\n", 10);
-        for (int i = 0; i < Math.min(9, lines.length); i++) {
-            paint.setColor(i == 0 ? 0xFF7F848E : 0xFF98C379);
-            canvas.drawText(lines[i], 4, 11 + i * 10, paint);
+        String root = null;
+        int fill = 0xFFB0B0B0;
+        float radius = 0;
+        for (int e = x.next(); e != XmlPullParser.END_DOCUMENT; e = x.next()) {
+            if (e == XmlPullParser.END_TAG && x.getName().equals("group")) canvas.restore();
+            if (e != XmlPullParser.START_TAG) continue;
+            String tag = x.getName();
+            if (root == null) {
+                root = tag;
+                if (!tag.equals("vector") && !tag.equals("shape")) return null;
+                if (tag.equals("vector")) {
+                    canvas.drawColor(0xFF606060);
+                    canvas.scale(128 / number(x, "viewportWidth", 24), 128 / number(x, "viewportHeight", 24));
+                }
+            }
+            if (tag.equals("group")) {
+                canvas.save();
+                float px = number(x, "pivotX", 0), py = number(x, "pivotY", 0);
+                canvas.translate(number(x, "translateX", 0) + px, number(x, "translateY", 0) + py);
+                canvas.rotate(number(x, "rotation", 0));
+                canvas.scale(number(x, "scaleX", 1), number(x, "scaleY", 1));
+                canvas.translate(-px, -py);
+            }
+            if (tag.equals("path") && attr(x, "pathData") != null) {
+                Path path = PathParser.createPathFromPathData(attr(x, "pathData"));
+                if ("evenOdd".equals(attr(x, "fillType")) || "1".equals(attr(x, "fillType"))) path.setFillType(Path.FillType.EVEN_ODD);
+                if (attr(x, "fillColor") != null) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(color(attr(x, "fillColor")));
+                    canvas.drawPath(path, paint);
+                }
+                if (attr(x, "strokeColor") != null) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(number(x, "strokeWidth", 1));
+                    paint.setColor(color(attr(x, "strokeColor")));
+                    canvas.drawPath(path, paint);
+                }
+            }
+            if (tag.equals("solid") && attr(x, "color") != null) fill = color(attr(x, "color"));
+            if (tag.equals("corners")) radius = number(x, "radius", 0);
+        }
+        if (root == null) return null;
+        if (root.equals("shape")) {
+            paint.setColor(fill);
+            canvas.drawRoundRect(8, 8, 120, 120, radius * 2, radius * 2, paint);
         }
         return bitmap;
+    }
+
+    private static String attr(XmlPullParser x, String name) {
+        for (int i = 0; i < x.getAttributeCount(); i++) {
+            String key = x.getAttributeName(i);
+            if (key.equals(name) || key.endsWith(":" + name)) return x.getAttributeValue(i);
+        }
+        return null;
+    }
+
+    private static float number(XmlPullParser x, String name, float fallback) {
+        String value = attr(x, name);
+        if (value == null) return fallback;
+        try { return Float.parseFloat(value.replaceAll("[a-z%]+$", "")); }
+        catch (NumberFormatException e) { return fallback; }
+    }
+
+    private static int color(String value) {
+        try {
+            if (value.matches("#[0-9a-fA-F]{3,4}")) value = value.replaceAll("([0-9a-fA-F])", "$1$1");
+            return Color.parseColor(value);
+        } catch (IllegalArgumentException e) { return Color.WHITE; }
     }
 }

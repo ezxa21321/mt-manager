@@ -58,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
             forward.clear();
             dir = target;
             load();
+            animate(1);
         }
 
         void up() { if (!dir.equals(root) && dir.getParentFile() != null) go(dir.getParentFile()); }
@@ -67,6 +68,15 @@ public class MainActivity extends AppCompatActivity {
             to.push(dir);
             dir = from.pop();
             load();
+            animate(-1);
+        }
+
+        void animate(int direction) {
+            list.animate().cancel();
+            list.setAlpha(0f);
+            list.setTranslationX(direction * dp(32));
+            list.animate().alpha(1f).translationX(0).setDuration(220)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator());
         }
 
         void load() {
@@ -219,6 +229,22 @@ public class MainActivity extends AppCompatActivity {
         }
         screen.addView(bottom);
         setContentView(screen);
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            private long lastPress;
+            @Override public void handleOnBackPressed() {
+                Pane pane = panes[active];
+                if (!pane.back.isEmpty()) pane.step(pane.back, pane.forward);
+                else if (!pane.dir.equals(pane.root) && pane.dir.getParentFile() != null) {
+                    pane.dir = pane.dir.getParentFile();
+                    pane.load();
+                    pane.animate(-1);
+                } else if (System.currentTimeMillis() - lastPress < 2000) finish();
+                else {
+                    lastPress = System.currentTimeMillis();
+                    toast("Press back again to exit");
+                }
+            }
+        });
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
