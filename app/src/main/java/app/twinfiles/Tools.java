@@ -71,15 +71,15 @@ final class Tools {
             to.push(e);
         };
 
-        add(a, bar, "Edit", "M3,17.2V21h3.8L17.8,9.9l-3.7,-3.7z M20.7,7a1,1 0,0 0,0 -1.4l-2.3,-2.3a1,1 0,0 0,-1.4 0l-1.8,1.8 3.7,3.7z", () -> {
+        add(bar, "Edit", () -> {
             input.setFocusableInTouchMode(true);
             input.requestFocus();
             a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(input, 0);
             status.run();
         });
-        add(a, bar, "Undo", "M12,8c-2.6,0 -5,1 -6.9,2.6L2,7v9h9l-3.6,-3.6c1.4,-1.2 3.2,-1.9 5.1,-1.9 3.5,0 6.5,2.3 7.6,5.5l2.4,-0.8C21,11 16.9,8 12,8z", () -> step.accept(undo, redo));
-        add(a, bar, "Redo", "M18.4,10.6C16.5,9 14.2,8 11.5,8c-4.6,0 -8.6,3 -10,7.2L3.9,16c1,-3.2 4.1,-5.5 7.6,-5.5 2,0 3.7,0.7 5.1,1.9L13,16h9V7z", () -> step.accept(redo, undo));
-        add(a, bar, "Save", "M17,3H3v18h18V7z M12,19a3,3 0,1 1,0 -6,3 3,0 0,1 0,6z M15,9H5V5h10z", () -> {
+        add(bar, "Undo", () -> step.accept(undo, redo));
+        add(bar, "Redo", () -> step.accept(redo, undo));
+        add(bar, "Save", () -> {
             saved[0] = input.getText().toString();
             save.accept(saved[0]);
             status.run();
@@ -100,8 +100,7 @@ final class Tools {
                     .setNegativeButton("Keep editing", null)
                     .setPositiveButton("Discard", (d, w) -> dialog.dismiss()).show();
         };
-        bar.setNavigationIcon(glyph(a, "M19,6.4L17.6,5 12,10.6 6.4,5 5,6.4 10.6,12 5,17.6 6.4,19 12,13.4 17.6,19 19,17.6 13.4,12z"));
-        bar.setNavigationOnClickListener(v -> close.run());
+        bar.getMenu().add("Close").setOnMenuItemClickListener(i -> { close.run(); return true; });
         dialog.setOnKeyListener((d, key, event) -> {
             if (key != android.view.KeyEvent.KEYCODE_BACK) return false;
             if (event.getAction() == android.view.KeyEvent.ACTION_UP) close.run();
@@ -129,24 +128,10 @@ final class Tools {
         Edit(int start, String removed, String added) { this.start = start; this.removed = removed; this.added = added; }
     }
 
-    private static void add(MainActivity a, MaterialToolbar bar, String title, String path, Runnable action) {
+    private static void add(MaterialToolbar bar, String title, Runnable action) {
         android.view.MenuItem item = bar.getMenu().add(title);
-        item.setIcon(glyph(a, path));
         item.setShowAsAction(2);
         item.setOnMenuItemClickListener(i -> { action.run(); return true; });
-    }
-
-    /** A 24dp toolbar icon drawn from path data, in the theme's text color. */
-    static android.graphics.drawable.Drawable glyph(MainActivity a, String data) {
-        int size = Math.round(24 * a.getResources().getDisplayMetrics().density);
-        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
-        canvas.scale(size / 24f, size / 24f);
-        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(com.google.android.material.color.MaterialColors.getColor(a,
-                com.google.android.material.R.attr.colorOnSurface, 0xFF888888));
-        canvas.drawPath(androidx.core.graphics.PathParser.createPathFromPathData(data), paint);
-        return new android.graphics.drawable.BitmapDrawable(a.getResources(), bitmap);
     }
 
     private static void highlight(Editable text, String ext) {

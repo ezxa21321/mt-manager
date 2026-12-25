@@ -86,9 +86,7 @@ final class Player {
         MaterialToolbar bar = new MaterialToolbar(a);
         bar.setTitle("Now playing");
         bar.setTitleTextAppearance(a, com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
-        bar.setNavigationIcon(Tools.glyph(a, "M7.4,8.6L12,13.2l4.6,-4.6L18,10l-6,6 -6,-6z"));
-        bar.setNavigationContentDescription("Close");
-        bar.setNavigationOnClickListener(v -> dialog.dismiss());
+        bar.getMenu().add("Close").setOnMenuItemClickListener(i -> { dialog.dismiss(); return true; });
 
         backdrop = new ImageView(a);
         backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -168,17 +166,17 @@ final class Player {
         LinearLayout controls = new LinearLayout(a);
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(0, dp(8), 0, dp(4));
-        shuffleButton = secondaryButton("M16.1,13.1l1.8,1.8c-0.5,1.8 -2.1,3.1 -4,3.1h-1v-2h1c1.2,0 2.2,-0.8 2.5,-2zM18.8,7.8L21,10l-2.2,2.2v-1.2l-2.1,-0.1c-1.3,-0.1 -2.5,-0.6 -3.4,-1.6l-4,-4H7v-2h3.2l4.4,4.4c0.5,0.5 1.2,0.8 2,0.8l2.2,0.1zM7,16.9h2.3l2.8,-2.8l1.4,1.4l-3.2,3.2H7z");
-        repeatButton = secondaryButton("M7,7h10v3l4,-4l-4,-4v3H5v6h2zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2z");
+        shuffleButton = secondaryButton("Mix");
+        repeatButton = secondaryButton("All");
         controls.addView(shuffleButton, controlParams(48));
 
-        button(controls, "M6,5h2v14H6z M19,5v14L9,12z", 56, false, v -> change(-1));
-        play = button(controls, "M8,5v14l11,-7z", 72, true, v -> {
+        button(controls, "Prev", 56, false, v -> change(-1));
+        play = button(controls, "Play", 72, true, v -> {
             if (media == null) return;
             if (media.isPlaying()) media.pause();
             else media.start();
         });
-        button(controls, "M16,5h2v14h-2z M5,5l10,7 -10,7z", 56, false, v -> change(1));
+        button(controls, "Next", 56, false, v -> change(1));
         controls.addView(repeatButton, controlParams(48));
 
         box.addView(controls);
@@ -205,8 +203,7 @@ final class Player {
             repeatMode = (repeatMode + 1) % 3;
             updateToggle(repeatButton, repeatMode != 0);
             repeatButton.setContentDescription(repeatMode == 2 ? "Repeat one" : repeatMode == 1 ? "Repeat all" : "Repeat off");
-            if (repeatMode == 2) repeatButton.setIcon(Tools.glyph(a, "M7,7h10v3l4,-4l-4,-4v3H5v6h2zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2zM12.8,10.8v4.4h1.1v-5.2h-1l-1.2,0.8v1z"));
-            else repeatButton.setIcon(Tools.glyph(a, "M7,7h10v3l4,-4l-4,-4v3H5v6h2zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2z"));
+            repeatButton.setText(repeatMode == 2 ? "One" : "All");
         });
         updateToggle(repeatButton, true);
 
@@ -224,9 +221,7 @@ final class Player {
                     }
                     if (playing != media.isPlaying()) {
                         playing = media.isPlaying();
-                        play.setIcon(Tools.glyph(a, playing
-                                ? "M6,5h4v14H6z M14,5h4v14h-4z"
-                                : "M8,5v14l11,-7z"));
+                        play.setText(playing ? "Pause" : "Play");
                     }
                     follow(at);
                 }
@@ -276,10 +271,10 @@ final class Player {
 
     private MaterialButton secondaryButton(String icon) {
         MaterialButton b = new MaterialButton(a, null, com.google.android.material.R.attr.materialIconButtonStyle);
-        b.setIcon(Tools.glyph(a, icon));
-        b.setIconSize(dp(22));
-        b.setIconPadding(0);
-        b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        b.setText(icon);
+        b.setTextSize(11);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
         b.setInsetTop(0);
         b.setInsetBottom(0);
         b.setPadding(0, 0, 0, 0);
@@ -303,7 +298,7 @@ final class Player {
         int primary = surface(com.google.android.material.R.attr.colorPrimary);
         int secondary = MaterialColors.getColor(button,
                 com.google.android.material.R.attr.colorOnSurfaceVariant);
-        button.setIconTint(ColorStateList.valueOf(active ? primary : secondary));
+        button.setTextColor(active ? primary : secondary);
     }
 
     private MaterialButton button(LinearLayout row, String icon, int size, boolean main,
@@ -311,10 +306,10 @@ final class Player {
         MaterialButton b = new MaterialButton(a, null, main
                 ? com.google.android.material.R.attr.materialIconButtonFilledStyle
                 : com.google.android.material.R.attr.materialIconButtonFilledTonalStyle);
-        b.setIcon(Tools.glyph(a, icon));
-        b.setIconSize(dp(main ? 32 : 24));
-        b.setIconPadding(0);
-        b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        b.setText(icon);
+        b.setTextSize(11);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
         b.setPadding(0, 0, 0, 0);
         b.setInsetTop(0);
         b.setInsetBottom(0);
@@ -362,7 +357,8 @@ final class Player {
         } else {
             backdrop.setScaleType(ImageView.ScaleType.CENTER);
             backdrop.setBackgroundColor(surface(com.google.android.material.R.attr.colorSurfaceContainerHighest));
-            backdrop.setImageDrawable(Tools.glyph(a, "M12,3v10.1a4,4 0,1 0,2 3.6V7h4V3z"));
+            backdrop.setImageResource(R.drawable.ic_audio);
+            backdrop.setScaleType(ImageView.ScaleType.FIT_CENTER);
             backdrop.setImageTintList(ColorStateList.valueOf(
                     surface(com.google.android.material.R.attr.colorPrimary)));
         }

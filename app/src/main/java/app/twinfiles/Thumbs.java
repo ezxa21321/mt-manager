@@ -49,6 +49,7 @@ final class Thumbs {
         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.setClipToOutline(true);
         view.setImageBitmap(bitmap);
+        view.setVisibility(android.view.View.VISIBLE);
     }
 
     /** A frame of the video with a play mark on it. */

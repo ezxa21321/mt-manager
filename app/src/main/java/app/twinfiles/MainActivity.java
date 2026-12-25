@@ -136,25 +136,20 @@ public class MainActivity extends AppCompatActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(5), dp(4), dp(4), dp(4));
         ImageView icon = new ImageView(this);
-        icon.setImageResource(icon(f));
-        icon.setBackgroundResource(R.drawable.bg_icon);
-        if (f != null && !isDir(f)) {
-            String n = f.getName().toLowerCase(Locale.ROOT);
-            if (n.endsWith(".dex")) icon.setColorFilter(0xFF4CAF50);
-            if (n.endsWith(".arsc")) icon.setColorFilter(0xFFFF9800);
-        }
-        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
-        if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
-        if (f != null && !isDir(f) && f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(cs|h|c|cpp|java|kt|py|js|json|txt|md|sh|smali)")) {
-            icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF2A4C9C));
-            icon.setColorFilter(0xFFFFFFFF);
+        // only audio files keep an icon (the record); other views appear when a preview loads
+        if (f != null && !isDir(f) && f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) {
+            icon.setImageResource(R.drawable.ic_audio);
+            icon.setPadding(dp(4), dp(4), dp(4), dp(4));
+        } else {
+            icon.setVisibility(View.GONE);
+            if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
         }
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(dp(6), 0, 0, 0);
         TextView name = new TextView(this);
-        name.setText(f == null ? ".." : f.getName());
+        name.setText(f == null ? ".." : f.getName() + (isDir(f) ? "/" : ""));
         name.setTextSize(14);
         name.setMaxLines(2);
         text.addView(name);
@@ -168,19 +163,6 @@ public class MainActivity extends AppCompatActivity {
         }
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         return row;
-    }
-
-    private int icon(File f) {
-        if (f == null || isDir(f)) return R.drawable.ic_folder;
-        String n = f.getName().toLowerCase(Locale.ROOT);
-        if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return R.drawable.ic_image;
-        if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) return R.drawable.ic_audio;
-        if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) return R.drawable.ic_video;
-        if (n.matches(".*\\.(zip|jar|rar|7z)")) return R.drawable.ic_archive;
-        if (n.endsWith(".apk") || n.endsWith(".dex")) return R.drawable.ic_apk;
-        if (n.endsWith(".arsc")) return R.drawable.ic_archive;
-        if (n.endsWith(".xml")) return R.drawable.ic_xml;
-        return R.drawable.ic_file;
     }
 
     private void activate(int index) {
@@ -220,9 +202,8 @@ public class MainActivity extends AppCompatActivity {
         screen.setFitsSystemWindows(true);
         bar = new MaterialToolbar(this);
         bar.setTitleTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        bar.setNavigationIcon(R.drawable.ic_menu);
-        bar.setNavigationOnClickListener(v -> places());
-        bar.getMenu().add("Search").setIcon(R.drawable.ic_search).setOnMenuItemClickListener(i -> {
+        bar.getMenu().add("Go to").setOnMenuItemClickListener(i -> { places(); return true; });
+        bar.getMenu().add("Search").setOnMenuItemClickListener(i -> {
             if (rootMode) toast("Search is not available in root mode"); else Tools.search(this, panes[active].dir);
             return true;
         }).setShowAsAction(2);
@@ -239,8 +220,7 @@ public class MainActivity extends AppCompatActivity {
             row.addView(panes[i].build(i), new LinearLayout.LayoutParams(0, -1, 1));
         }
         screen.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
-        int[] icons = {R.drawable.ic_back, R.drawable.ic_forward, R.drawable.ic_add, R.drawable.ic_swap, R.drawable.ic_up};
-        String[] labels = {"Back", "Forward", "New", "Open in other pane", "Up"};
+        String[] labels = {"Back", "Next", "New", "Sync", "Up"};
         Runnable[] taps = {
                 () -> panes[active].step(panes[active].back, panes[active].forward),
                 () -> panes[active].step(panes[active].forward, panes[active].back),
@@ -248,11 +228,11 @@ public class MainActivity extends AppCompatActivity {
                 () -> panes[1 - active].go(panes[active].dir),
                 () -> panes[active].up()};
         LinearLayout bottom = new LinearLayout(this);
-        for (int i = 0; i < icons.length; i++) {
+        for (int i = 0; i < labels.length; i++) {
             Runnable tap = taps[i];
-            ImageButton button = new ImageButton(this);
-            button.setImageResource(icons[i]);
-            button.setContentDescription(labels[i]);
+            Button button = new Button(this);
+            button.setText(labels[i]);
+            button.setAllCaps(false);
             button.setBackgroundColor(0);
             button.setOnClickListener(v -> {
                 v.animate().scaleX(0.75f).scaleY(0.75f).setDuration(80)
