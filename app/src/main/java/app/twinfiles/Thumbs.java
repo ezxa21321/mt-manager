@@ -22,13 +22,17 @@ final class Thumbs {
         String name = f.getName().toLowerCase();
         boolean xml = name.endsWith(".xml");
         boolean video = name.matches(".*\\.(mp4|mkv|webm|3gp|mov)");
-        if (!video && !xml && !name.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return;
+        boolean bundle = name.endsWith(".apks") || name.endsWith(".xapk");
+        boolean apk = bundle || name.endsWith(".apk");
+        if (!apk && !video && !xml && !name.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return;
         String key = f.getPath() + f.lastModified() + f.length();
         Bitmap ready = cache.get(key);
-        if (ready != null) { show(view, ready); return; }
+        // app icons have their own shape, so they are drawn without the colored tile
+        if (ready != null) { if (apk) view.setBackground(null); show(view, ready); return; }
+        android.content.Context app = view.getContext().getApplicationContext();
         worker.execute(() -> {
             try {
-                Bitmap made = video ? frame(f) : xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
+                Bitmap made = bundle ? bundleIcon(app, f) : apk ? appIcon(app, f) : video ? frame(f) : xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                     float scale = Math.min(1f, 128f / Math.max(w, h));
                     d.setTargetSize(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
@@ -36,6 +40,7 @@ final class Thumbs {
                 if (made == null) return;
                 cache.put(key, made);
                 main.post(() -> {
+                    if (apk) view.setBackground(null);
                     show(view, made);
                     view.setAlpha(0f);
                     view.animate().alpha(1f).setDuration(180);
@@ -51,6 +56,47 @@ final class Thumbs {
         view.clearColorFilter();
         view.setImageBitmap(bitmap);
         view.setVisibility(android.view.View.VISIBLE);
+    }
+
+    /** APKS and XAPK: use icon.png if present, otherwise the icon of the base APK inside. */
+    private static Bitmap bundleIcon(android.content.Context context, File f) throws java.io.IOException {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(f)) {
+            java.util.zip.ZipEntry entry = zip.getEntry("icon.png");
+            if (entry != null) {
+                try (java.io.InputStream in = zip.getInputStream(entry)) {
+                    Bitmap picture = BitmapFactory.decodeStream(in);
+                    if (picture != null) return Bitmap.createScaledBitmap(picture, 128, 128, true);
+                }
+            }
+            for (String name : new String[]{"universal.apk", "base.apk", "splits/base-master.apk"})
+                if ((entry = zip.getEntry(name)) != null) break;
+            if (entry == null) {
+                // XAPK names the base after the package: take the largest APK
+                for (java.util.zip.ZipEntry e : java.util.Collections.list(zip.entries()))
+                    if (e.getName().endsWith(".apk") && (entry == null || e.getSize() > entry.getSize())) entry = e;
+            }
+            if (entry == null || entry.getSize() > 300_000_000L) return null;
+            File temp = File.createTempFile("icon", ".apk", context.getCacheDir());
+            try (java.io.InputStream in = zip.getInputStream(entry)) {
+                java.nio.file.Files.copy(in, temp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return appIcon(context, temp);
+            } finally {
+                temp.delete();
+            }
+        }
+    }
+
+    /** The icon packed inside an APK, or null if the file cannot be parsed. */
+    private static Bitmap appIcon(android.content.Context context, File f) {
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
+        if (info == null || info.applicationInfo == null) return null;
+        info.applicationInfo.sourceDir = info.applicationInfo.publicSourceDir = f.getPath();
+        android.graphics.drawable.Drawable icon = info.applicationInfo.loadIcon(pm);
+        Bitmap bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+        icon.setBounds(0, 0, 128, 128);
+        icon.draw(new Canvas(bitmap));
+        return bitmap;
     }
 
     /** A frame of the video with a play mark on it. */
