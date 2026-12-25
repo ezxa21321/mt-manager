@@ -1,5 +1,7 @@
 <resources>
   <style name="App" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+    <item name="android:statusBarColor">?attr/colorSurface</item>
+    <item name="android:navigationBarColor">?attr/colorSurfaceContainer</item>
     <item name="materialAlertDialogTheme">@style/AnimatedDialog</item>
   </style>
   <style name="AnimatedDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
