@@ -294,10 +294,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void places() {
-        String[] names = {"Internal storage", "Download", "DCIM", "Music", "Documents"};
-        String[] folders = {"", "Download", "DCIM", "Music", "Documents"};
-        new MaterialAlertDialogBuilder(this).setTitle("Go to").setItems(names, (d, i) ->
-                panes[active].go(new File(Environment.getExternalStorageDirectory(), folders[i]))).show();
+        List<String> names = new ArrayList<>();
+        List<File> targets = new ArrayList<>();
+        for (String folder : new String[]{"", "Download", "DCIM", "Music", "Documents"}) {
+            names.add(folder.isEmpty() ? "Internal storage" : folder);
+            targets.add(new File(Environment.getExternalStorageDirectory(), folder));
+        }
+        for (String path : prefs().getStringSet("pins", new HashSet<>())) {
+            names.add("Pinned: " + new File(path).getName());
+            targets.add(new File(path));
+        }
+        new MaterialAlertDialogBuilder(this).setTitle("Go to").setItems(names.toArray(new String[0]), (d, i) -> {
+            File target = targets.get(i);
+            if (i < 5) panes[active].go(target);
+            else if (target.getParentFile().isDirectory() || rootMode) {
+                panes[active].go(target.getParentFile());
+                open(target, panes[1 - active].dir);
+            } else toast("File no longer exists");
+        }).show();
     }
 
     private void create() {
@@ -427,7 +441,7 @@ public class MainActivity extends AppCompatActivity {
         byte[] data = Axml.read(f);
         if (!Axml.isBinary(data)) { toast("This XML is already text"); edit(f, f); return; }
         File out = new File(f.getParentFile(), f.getName().replaceAll("(?i)\\.xml$", "") + "_decoded.xml");
-        Tools.editor(this, out.getName(), new Axml(data).xml, body -> run(() ->
+        Tools.editor(this, out.getName(), new Axml(data).xml, out, body -> run(() ->
                 Files.write(out.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
 
@@ -446,7 +460,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
                     .decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(f.toPath()))).toString();
-            Tools.editor(this, f.getName(), text, body -> run(() -> {
+            Tools.editor(this, f.getName(), text, target, body -> run(() -> {
                 Files.write(f.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 if (!f.equals(target)) su("cat " + q(f) + " > " + q(target));
             }));

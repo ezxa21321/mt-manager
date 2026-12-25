@@ -20,36 +20,127 @@ import java.util.*;
 import java.util.regex.*;
 
 final class Tools {
-    static void editor(MainActivity a, String name, String text, MainActivity.Name save) {
+    static void editor(MainActivity a, String name, String text, File file, MainActivity.Name save) {
         Dialog dialog = new Dialog(a, R.style.App);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setFitsSystemWindows(true);
         MaterialToolbar bar = new MaterialToolbar(a);
         bar.setTitle(name);
+        bar.setTitleTextAppearance(a, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
         EditText input = new EditText(a);
         input.setTypeface(android.graphics.Typeface.MONOSPACE);
         input.setTextSize(13);
         input.setGravity(Gravity.TOP);
+        input.setBackground(null);
+        input.setPadding(24, 16, 24, 16);
         input.setText(text);
-        bar.getMenu().add("Save").setOnMenuItemClickListener(i -> { save.accept(input.getText().toString()); return true; });
-        bar.getMenu().add("Close").setOnMenuItemClickListener(i -> { dialog.dismiss(); return true; });
-        box.addView(bar);
-        box.addView(input, new LinearLayout.LayoutParams(-1, 0, 1));
+        input.setFocusable(false);
+
+        Deque<Edit> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+        boolean[] replaying = {false};
+        String[] saved = {input.getText().toString()};
+        Runnable status = () -> bar.setSubtitle((input.isFocusable() ? "Editing" : "Read only")
+                + (saved[0].contentEquals(input.getText()) ? "" : " \u2022 not saved"));
         String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         Runnable paint = () -> highlight(input.getText(), ext);
         input.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
-            public void onTextChanged(CharSequence s, int x, int y, int z) { }
+            private String old = "";
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                old = s.subSequence(start, start + count).toString();
+            }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (replaying[0]) return;
+                undo.push(new Edit(start, old, s.subSequence(start, start + count).toString()));
+                if (undo.size() > 200) undo.removeLast();
+                redo.clear();
+            }
             public void afterTextChanged(Editable s) {
+                status.run();
                 input.removeCallbacks(paint);
                 input.postDelayed(paint, 400);
             }
         });
+        java.util.function.BiConsumer<Deque<Edit>, Deque<Edit>> step = (from, to) -> {
+            Edit e = from.poll();
+            if (e == null) return;
+            boolean back = from == undo;
+            replaying[0] = true;
+            input.getText().replace(e.start, e.start + (back ? e.added : e.removed).length(), back ? e.removed : e.added);
+            replaying[0] = false;
+            input.setSelection(e.start + (back ? e.removed : e.added).length());
+            to.push(e);
+        };
+
+        add(a, bar, "Edit", "M3,17.2V21h3.8L17.8,9.9l-3.7,-3.7z M20.7,7a1,1 0,0 0,0 -1.4l-2.3,-2.3a1,1 0,0 0,-1.4 0l-1.8,1.8 3.7,3.7z", () -> {
+            input.setFocusableInTouchMode(true);
+            input.requestFocus();
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(input, 0);
+            status.run();
+        });
+        add(a, bar, "Undo", "M12,8c-2.6,0 -5,1 -6.9,2.6L2,7v9h9l-3.6,-3.6c1.4,-1.2 3.2,-1.9 5.1,-1.9 3.5,0 6.5,2.3 7.6,5.5l2.4,-0.8C21,11 16.9,8 12,8z", () -> step.accept(undo, redo));
+        add(a, bar, "Redo", "M18.4,10.6C16.5,9 14.2,8 11.5,8c-4.6,0 -8.6,3 -10,7.2L3.9,16c1,-3.2 4.1,-5.5 7.6,-5.5 2,0 3.7,0.7 5.1,1.9L13,16h9V7z", () -> step.accept(redo, undo));
+        add(a, bar, "Save", "M17,3H3v18h18V7z M12,19a3,3 0,1 1,0 -6,3 3,0 0,1 0,6z M15,9H5V5h10z", () -> {
+            saved[0] = input.getText().toString();
+            save.accept(saved[0]);
+            status.run();
+        });
+        if (file != null && !file.getPath().startsWith(a.getCacheDir().getPath()))
+            bar.getMenu().add("Pin / unpin").setOnMenuItemClickListener(i -> {
+                Set<String> pins = new HashSet<>(a.getPreferences(0).getStringSet("pins", new HashSet<>()));
+                boolean added = pins.add(file.getPath());
+                if (!added) pins.remove(file.getPath());
+                a.getPreferences(0).edit().putStringSet("pins", pins).apply();
+                a.toast(added ? "Pinned: see the side menu" : "Unpinned");
+                return true;
+            });
+
+        Runnable close = () -> {
+            if (saved[0].contentEquals(input.getText())) dialog.dismiss();
+            else new MaterialAlertDialogBuilder(a).setTitle("Discard unsaved changes?")
+                    .setNegativeButton("Keep editing", null)
+                    .setPositiveButton("Discard", (d, w) -> dialog.dismiss()).show();
+        };
+        bar.setNavigationIcon(glyph(a, "M19,6.4L17.6,5 12,10.6 6.4,5 5,6.4 10.6,12 5,17.6 6.4,19 12,13.4 17.6,19 19,17.6 13.4,12z"));
+        bar.setNavigationOnClickListener(v -> close.run());
+        dialog.setOnKeyListener((d, key, event) -> {
+            if (key != android.view.KeyEvent.KEYCODE_BACK) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) close.run();
+            return true;
+        });
+        box.addView(bar);
+        box.addView(input, new LinearLayout.LayoutParams(-1, 0, 1));
+        status.run();
         paint.run();
         dialog.setContentView(box);
         dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.show();
+    }
+
+    private static final class Edit {
+        final int start;
+        final String removed, added;
+        Edit(int start, String removed, String added) { this.start = start; this.removed = removed; this.added = added; }
+    }
+
+    private static void add(MainActivity a, MaterialToolbar bar, String title, String path, Runnable action) {
+        android.view.MenuItem item = bar.getMenu().add(title);
+        item.setIcon(glyph(a, path));
+        item.setShowAsAction(2);
+        item.setOnMenuItemClickListener(i -> { action.run(); return true; });
+    }
+
+    /** A 24dp toolbar icon drawn from path data, in the theme's text color. */
+    private static android.graphics.drawable.Drawable glyph(MainActivity a, String data) {
+        int size = Math.round(24 * a.getResources().getDisplayMetrics().density);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        canvas.scale(size / 24f, size / 24f);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(com.google.android.material.color.MaterialColors.getColor(a,
+                com.google.android.material.R.attr.colorOnSurface, 0xFF888888));
+        canvas.drawPath(androidx.core.graphics.PathParser.createPathFromPathData(data), paint);
+        return new android.graphics.drawable.BitmapDrawable(a.getResources(), bitmap);
     }
 
     private static void highlight(Editable text, String ext) {
