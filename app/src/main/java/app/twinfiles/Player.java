@@ -141,7 +141,6 @@ final class Player {
         seek.setValueFrom(0);
         seek.setValueTo(100);
         seek.setValue(0);
-        seek.setLabelBehavior(Slider.LABEL_GONE);
         seek.setTrackHeight(dp(4));
         seek.setThumbRadius(dp(8));
         seek.setHaloRadius(dp(16));
@@ -304,7 +303,7 @@ final class Player {
         int primary = surface(com.google.android.material.R.attr.colorPrimary);
         int secondary = MaterialColors.getColor(button,
                 com.google.android.material.R.attr.colorOnSurfaceVariant);
-        button.setIconTintList(ColorStateList.valueOf(active ? primary : secondary));
+        button.setIconTint(ColorStateList.valueOf(active ? primary : secondary));
     }
 
     private MaterialButton button(LinearLayout row, String icon, int size, boolean main,
