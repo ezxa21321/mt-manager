@@ -21,13 +21,14 @@ final class Thumbs {
     static void load(ImageView view, File f) {
         String name = f.getName().toLowerCase();
         boolean xml = name.endsWith(".xml");
-        if (!xml && !name.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return;
+        boolean video = name.matches(".*\\.(mp4|mkv|webm|3gp|mov)");
+        if (!video && !xml && !name.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return;
         String key = f.getPath() + f.lastModified() + f.length();
         Bitmap ready = cache.get(key);
         if (ready != null) { show(view, ready); return; }
         worker.execute(() -> {
             try {
-                Bitmap made = xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
+                Bitmap made = video ? frame(f) : xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                     float scale = Math.min(1f, 128f / Math.max(w, h));
                     d.setTargetSize(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
@@ -48,6 +49,25 @@ final class Thumbs {
         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.setClipToOutline(true);
         view.setImageBitmap(bitmap);
+    }
+
+    /** A frame of the video with a play mark on it. */
+    private static Bitmap frame(File f) throws java.io.IOException {
+        Bitmap shot = android.media.ThumbnailUtils.createVideoThumbnail(f, new android.util.Size(128, 128), null)
+                .copy(Bitmap.Config.ARGB_8888, true);
+        Canvas canvas = new Canvas(shot);
+        float x = shot.getWidth() / 2f, y = shot.getHeight() / 2f, r = Math.min(x, y) * 0.45f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0x99000000);
+        canvas.drawCircle(x, y, r, paint);
+        paint.setColor(Color.WHITE);
+        Path play = new Path();
+        play.moveTo(x - r * 0.3f, y - r * 0.45f);
+        play.lineTo(x + r * 0.5f, y);
+        play.lineTo(x - r * 0.3f, y + r * 0.45f);
+        play.close();
+        canvas.drawPath(play, paint);
+        return shot;
     }
 
     /** Draws vector and shape drawables; returns null for other XML. */

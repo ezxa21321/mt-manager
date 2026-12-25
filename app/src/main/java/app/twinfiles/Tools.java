@@ -1,7 +1,6 @@
 package app.twinfiles;
 
 import android.app.Dialog;
-import android.content.ComponentName;
 import android.security.keystore.*;
 import android.text.*;
 import android.text.style.ForegroundColorSpan;
@@ -264,16 +263,5 @@ final class Tools {
             if (f.getName().toLowerCase(Locale.ROOT).contains(query)) found.add(f);
             if (f.isDirectory() && !Files.isSymbolicLink(f.toPath())) walk(f, query, found);
         }
-    }
-
-    static void chooseIcon(MainActivity a) {
-        String[] names = {"Purple", "Blue", "Green"};
-        new MaterialAlertDialogBuilder(a).setTitle("App icon").setItems(names, (d, chosen) -> {
-            for (int step = 0; step < names.length; step++) {
-                int i = (chosen + step) % names.length;
-                a.getPackageManager().setComponentEnabledSetting(
-                        new ComponentName(a, "app.twinfiles.Icon" + names[i]), i == chosen ? 1 : 2, 1);
-            }
-        }).show();
     }
 }
