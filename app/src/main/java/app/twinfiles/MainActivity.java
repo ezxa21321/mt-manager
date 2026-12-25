@@ -76,6 +76,12 @@ public class MainActivity extends AppCompatActivity {
             list.animate().cancel();
             list.setAlpha(0f);
             list.setTranslationX(direction * dp(32));
+            android.view.animation.AnimationSet rise = new android.view.animation.AnimationSet(true);
+            rise.addAnimation(new android.view.animation.AlphaAnimation(0f, 1f));
+            rise.addAnimation(new android.view.animation.TranslateAnimation(0, 0, dp(16), 0));
+            rise.setDuration(180);
+            list.setLayoutAnimation(new android.view.animation.LayoutAnimationController(rise, 0.08f));
+            list.scheduleLayoutAnimation();
             list.animate().alpha(1f).translationX(0).setDuration(220)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator());
         }
@@ -248,11 +254,17 @@ public class MainActivity extends AppCompatActivity {
             button.setImageResource(icons[i]);
             button.setContentDescription(labels[i]);
             button.setBackgroundColor(0);
-            button.setOnClickListener(v -> tap.run());
+            button.setOnClickListener(v -> {
+                v.animate().scaleX(0.75f).scaleY(0.75f).setDuration(80)
+                        .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120));
+                tap.run();
+            });
             bottom.addView(button, new LinearLayout.LayoutParams(0, dp(56), 1));
         }
         screen.addView(bottom);
         setContentView(screen);
+        screen.setAlpha(0f);
+        screen.animate().alpha(1f).setDuration(300);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             private long lastPress;
             @Override public void handleOnBackPressed() {

@@ -48,6 +48,7 @@ final class Tools {
         });
         paint.run();
         dialog.setContentView(box);
+        dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.show();
     }
 
