@@ -18,6 +18,8 @@ public class MainActivity extends AppCompatActivity {
     private MaterialToolbar bar;
     private boolean busy, rootMode, showHidden;
     private int active;
+    private static final String[] ACCENT_NAMES = {"Wallpaper (Monet)", "Ocean blue", "Forest green", "Sakura pink", "Sunset orange"};
+    private static final int[] ACCENTS = {0, 0xFF1565C0, 0xFF2E7D32, 0xFFD81B60, 0xFFEF6C00};
     private final Map<File, Arc.Item> virtual = new HashMap<>();
     private final Set<File> rootDirs = new HashSet<>();
 
@@ -196,6 +198,10 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         getDelegate().setLocalNightMode(nightMode(prefs().getInt("theme", 2)));
         super.onCreate(state);
+        int accent = prefs().getInt("accent", 0);
+        if (accent > 0) com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this,
+                new com.google.android.material.color.DynamicColorsOptions.Builder()
+                        .setContentBasedSource(ACCENTS[accent]).build());
         showHidden = prefs().getBoolean("hidden", false);
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
@@ -314,7 +320,7 @@ public class MainActivity extends AppCompatActivity {
         reload();
     }
 
-    private void reload() { for (Pane p : panes) p.load(); }
+    void reload() { for (Pane p : panes) p.load(); }
 
     private void actions(File src, File otherDir) {
         String[] items = {"Copy →", "Move →", "Rename", "Delete", "Compress to ZIP →"};
@@ -491,8 +497,9 @@ public class MainActivity extends AppCompatActivity {
                 sample.setText("The quick brown fox jumps over the lazy dog\nABCDEFG abcdefg\n0123456789 !?&@");
                 content = sample;
             } else return false;
-            new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setView(content)
-                    .setPositiveButton("Close", null).show();
+            com.google.android.material.dialog.MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setView(content);
+            if (content instanceof ImageView) builder.setNeutralButton("Crop", (d, w) -> Crop.open(this, f));
+            builder.setPositiveButton("Close", null).show();
         } catch (Exception e) { toast("Could not open: " + e.getMessage()); }
         return true;
     }
@@ -504,17 +511,26 @@ public class MainActivity extends AppCompatActivity {
                 "Show dates: " + (prefs().getBoolean("dates", true) ? "on" : "off"),
                 "Sort by: " + sorts[prefs().getInt("sort", 0)],
                 "Theme: " + themes[prefs().getInt("theme", 2)],
-                "Font size: " + prefs().getInt("font", 14) + " sp"};
+                "Font size: " + prefs().getInt("font", 14) + " sp",
+                "Colors: " + ACCENT_NAMES[prefs().getInt("accent", 0)]};
         new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
             if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
             if (i == 1) edit.putBoolean("dates", !prefs().getBoolean("dates", true));
             if (i == 2) edit.putInt("sort", (prefs().getInt("sort", 0) + 1) % 3);
-            int theme = (prefs().getInt("theme", 2) + 1) % 3;
-            if (i == 3) edit.putInt("theme", theme);
+            if (i == 3 || i == 5) {
+                boolean colors = i == 5;
+                String key = colors ? "accent" : "theme";
+                new MaterialAlertDialogBuilder(this).setTitle(colors ? "Colors (Android 12+)" : "Theme")
+                        .setSingleChoiceItems(colors ? ACCENT_NAMES : themes, prefs().getInt(key, colors ? 0 : 2), (x, choice) -> {
+                            prefs().edit().putInt(key, choice).apply();
+                            x.dismiss();
+                            if (colors) recreate(); else getDelegate().setLocalNightMode(nightMode(choice));
+                        }).show();
+                return;
+            }
             if (i == 4) edit.putInt("font", prefs().getInt("font", 14) >= 20 ? 12 : prefs().getInt("font", 14) + 1);
             edit.apply();
-            if (i == 3) getDelegate().setLocalNightMode(nightMode(theme));
             if (i == 4) { recreate(); return; }
             reload();
             settings();
@@ -543,40 +559,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean terminal() {
-        final File[] cwd = { panes[active].dir };
-        final boolean asRoot = rootMode;
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(32, 16, 32, 0);
-        TextView out = new TextView(this);
-        out.setTypeface(android.graphics.Typeface.MONOSPACE);
-        out.setTextIsSelectable(true);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(out);
-        EditText input = new EditText(this);
-        input.setSingleLine();
-        input.setHint(asRoot ? "# command" : "$ command");
-        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
-        box.addView(scroll, new LinearLayout.LayoutParams(-1, getResources().getDisplayMetrics().heightPixels / 3));
-        box.addView(input);
-        input.setOnEditorActionListener((v, action, event) -> {
-            String command = input.getText().toString().trim();
-            if (command.isEmpty() || !input.isEnabled()) return true;
-            input.setText("");
-            input.setEnabled(false);
-            out.append("\n" + cwd[0] + (asRoot ? " # " : " $ ") + command + "\n");
-            new Thread(() -> {
-                String result = exec(command, cwd, asRoot);
-                runOnUiThread(() -> {
-                    out.append(result);
-                    input.setEnabled(true);
-                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
-                });
-            }).start();
-            return true;
-        });
-        new MaterialAlertDialogBuilder(this).setTitle("Terminal").setView(box)
-                .setPositiveButton("Close", null).setOnDismissListener(d -> reload()).show();
+        Term.open(this, panes[active].dir, rootMode);
         return true;
     }
 

@@ -251,23 +251,54 @@ final class Tools {
 
     static void search(MainActivity a, File dir) {
         a.ask("Search in this folder", "", query -> {
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(48, 24, 48, 0);
+            com.google.android.material.progressindicator.LinearProgressIndicator bar =
+                    new com.google.android.material.progressindicator.LinearProgressIndicator(a);
+            bar.setIndeterminate(true);
+            TextView where = new TextView(a);
+            where.setMaxLines(2);
+            where.setEllipsize(TextUtils.TruncateAt.START);
+            ListView list = new ListView(a);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(a, android.R.layout.simple_list_item_1);
+            list.setAdapter(adapter);
+            box.addView(bar);
+            box.addView(where);
+            box.addView(list);
             List<File> found = new ArrayList<>();
-            a.run(() -> walk(dir, query.toLowerCase(Locale.ROOT), found), () -> {
-                String[] names = found.stream().map(f -> f.getPath().substring(dir.getPath().length())).toArray(String[]::new);
-                new MaterialAlertDialogBuilder(a).setTitle("Found: " + names.length)
-                        .setItems(names, (d, i) -> a.reveal(found.get(i).getParentFile()))
-                        .setPositiveButton("Close", null).show();
-            });
+            boolean[] stop = {false};
+            androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(a).setTitle("Searching…")
+                    .setView(box).setPositiveButton("Close", null)
+                    .setOnDismissListener(d -> stop[0] = true).show();
+            list.setOnItemClickListener((p, v, i, id) -> { dialog.dismiss(); a.reveal(found.get(i).getParentFile()); });
+            new Thread(() -> {
+                walk(a, dir, query.toLowerCase(Locale.ROOT), stop, new long[1], where, file -> {
+                    found.add(file);
+                    adapter.add(file.getPath().substring(dir.getPath().length()));
+                });
+                a.runOnUiThread(() -> {
+                    bar.setVisibility(android.view.View.GONE);
+                    dialog.setTitle("Found: " + found.size());
+                    where.setText(found.isEmpty() ? "Nothing found" : "Done");
+                });
+            }).start();
         });
     }
 
-    private static void walk(File dir, String query, List<File> found) {
+    private static void walk(MainActivity a, File dir, String query, boolean[] stop, long[] state,
+            TextView where, java.util.function.Consumer<File> hit) {
         File[] files = dir.listFiles();
         if (files == null) return;
+        long now = System.currentTimeMillis();
+        if (now - state[0] > 80) {
+            state[0] = now;
+            a.runOnUiThread(() -> where.setText(dir.getPath()));
+        }
         for (File f : files) {
-            if (found.size() >= 200) return;
-            if (f.getName().toLowerCase(Locale.ROOT).contains(query)) found.add(f);
-            if (f.isDirectory() && !Files.isSymbolicLink(f.toPath())) walk(f, query, found);
+            if (stop[0]) return;
+            if (f.getName().toLowerCase(Locale.ROOT).contains(query)) a.runOnUiThread(() -> hit.accept(f));
+            if (f.isDirectory() && !Files.isSymbolicLink(f.toPath())) walk(a, f, query, stop, state, where, hit);
         }
     }
 }
