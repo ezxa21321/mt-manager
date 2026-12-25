@@ -18,6 +18,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialToolbar bar;
     private boolean busy, rootMode, showHidden;
     private int active;
+    private final Map<File, Arc.Item> virtual = new HashMap<>();
     private final Set<File> rootDirs = new HashSet<>();
 
     private class Pane {
@@ -46,7 +47,7 @@ public class MainActivity extends AppCompatActivity {
                 else open(files.get(pos - 1), panes[1 - index].dir);
             });
             list.setOnItemLongClickListener((parent, v, pos, id) -> {
-                if (pos > 0) actions(files.get(pos - 1), panes[1 - index].dir);
+                if (pos > 0) longPress(files.get(pos - 1), panes[1 - index].dir);
                 return true;
             });
             return list;
@@ -81,7 +82,19 @@ public class MainActivity extends AppCompatActivity {
 
         void load() {
             files.clear();
-            if (rootMode) {
+            File archive = rootMode ? null : Arc.find(dir);
+            if (archive != null) {
+                try {
+                    String at = Arc.inner(archive, dir), prefix = at.isEmpty() ? "" : at + "/";
+                    for (Map.Entry<String, Arc.Item> e : Arc.list(archive).entrySet()) {
+                        String name = e.getKey();
+                        if (!name.startsWith(prefix) || name.indexOf('/', prefix.length()) >= 0) continue;
+                        File f = new File(archive, name);
+                        virtual.put(f, e.getValue());
+                        files.add(f);
+                    }
+                } catch (IOException e) { toast(e.getMessage()); }
+            } else if (rootMode) {
                 try {
                     String out = su("cd " + q(dir) + " && for f in * .[!.]* ..?*; do [ -e \"$f\" ] || continue; "
                             + "if [ -d \"$f\" ]; then echo \"d$f\"; else echo \"f$f\"; fi; done");
@@ -99,8 +112,8 @@ public class MainActivity extends AppCompatActivity {
             if (!showHidden) files.removeIf(f -> f.getName().startsWith("."));
             int sort = prefs().getInt("sort", 0);
             Comparator<File> order = Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER);
-            if (sort == 1) order = Comparator.comparingLong(File::lastModified).reversed().thenComparing(order);
-            if (sort == 2) order = Comparator.comparingLong(File::length).reversed().thenComparing(order);
+            if (sort == 1) order = Comparator.comparingLong((File f) -> time(f)).reversed().thenComparing(order);
+            if (sort == 2) order = Comparator.comparingLong((File f) -> size(f)).reversed().thenComparing(order);
             Comparator<File> folders = Comparator.comparing(f -> !isDir(f));
             files.sort(folders.thenComparing(order));
             adapter.notifyDataSetChanged();
@@ -126,6 +139,10 @@ public class MainActivity extends AppCompatActivity {
         }
         icon.setPadding(dp(8), dp(8), dp(8), dp(8));
         if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
+        if (f != null && !isDir(f) && f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(cs|h|c|cpp|java|kt|py|js|json|txt|md|sh|smali)")) {
+            icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF2A4C9C));
+            icon.setColorFilter(0xFFFFFFFF);
+        }
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
@@ -135,9 +152,10 @@ public class MainActivity extends AppCompatActivity {
         name.setTextSize(14);
         name.setMaxLines(2);
         text.addView(name);
-        if (f != null && f.lastModified() > 0 && prefs().getBoolean("dates", true)) {
+        if (f != null && time(f) > 0 && prefs().getBoolean("dates", true)) {
             TextView date = new TextView(this);
-            date.setText(new java.text.SimpleDateFormat("yy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified())));
+            date.setText(new java.text.SimpleDateFormat("yy-MM-dd HH:mm", Locale.US).format(new Date(time(f)))
+                    + (isDir(f) ? "" : "  " + android.text.format.Formatter.formatShortFileSize(this, size(f))));
             date.setTextSize(11);
             date.setAlpha(0.6f);
             text.addView(date);
@@ -321,6 +339,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void open(File f, File otherDir) {
+        File archive = rootMode ? null : Arc.find(f);
+        if (archive != null) {
+            if (archive.equals(f)) panes[active].go(f); else openInside(archive, f, otherDir);
+            return;
+        }
         String n = f.getName().toLowerCase(Locale.ROOT);
         if (rootMode) {
             try {
@@ -617,7 +640,15 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    private boolean isDir(File f) { return rootMode ? rootDirs.contains(f) : f.isDirectory(); }
+    private boolean isDir(File f) {
+        if (rootMode) return rootDirs.contains(f);
+        Arc.Item item = virtual.get(f);
+        return item != null ? item.dir : f.isDirectory();
+    }
+
+    private long time(File f) { return virtual.containsKey(f) ? virtual.get(f).time : f.lastModified(); }
+
+    private long size(File f) { return virtual.containsKey(f) ? virtual.get(f).size : f.length(); }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
@@ -686,6 +717,47 @@ public class MainActivity extends AppCompatActivity {
             z.putNextEntry(new java.util.zip.ZipEntry(name));
             Files.copy(f.toPath(), z);
         }
+    }
+
+    private void openInside(File archive, File f, File otherDir) {
+        String inner = Arc.inner(archive, f);
+        File folder = new File(getCacheDir(), "arc/" + Integer.toHexString((archive.getPath() + f.getParent()).hashCode()));
+        File out = new File(folder, f.getName());
+        run(() -> {
+            Files.createDirectories(folder.toPath());
+            if (inner.endsWith(".dex")) {
+                String parent = inner.substring(0, inner.lastIndexOf('/') + 1);
+                for (String name : Arc.list(archive).keySet())
+                    if (name.startsWith(parent) && name.endsWith(".dex") && name.indexOf('/', parent.length()) < 0)
+                        Arc.extract(archive, name, new File(folder, name.substring(parent.length())));
+            } else Arc.extract(archive, inner, out);
+        }, () -> {
+            toast("Opened a copy: changes are not written back to the archive");
+            open(out, otherDir);
+        });
+    }
+
+    private void longPress(File f, File otherDir) {
+        File archive = rootMode ? null : Arc.find(f);
+        if (archive == null) { actions(f, otherDir); return; }
+        List<String> items = new ArrayList<>();
+        items.add("Extract →");
+        boolean real = archive.equals(f);
+        if (real && f.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) Collections.addAll(items, "Install", "Sign");
+        if (real) items.add("More…");
+        new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setItems(items.toArray(new String[0]), (d, w) -> {
+            String choice = items.get(w);
+            if (choice.equals("Install")) install(f);
+            else if (choice.equals("Sign")) Tools.sign(this, f);
+            else if (choice.equals("More…")) actions(f, otherDir);
+            else run(() -> {
+                File out = new File(otherDir, real ? f.getName() + "_files" : f.getName());
+                if (out.exists()) throw new IOException("Already exists: " + out.getName());
+                if (isDir(f) && !real) Files.createDirectory(out.toPath());
+                if (real) Files.createDirectory(out.toPath());
+                Arc.extract(archive, Arc.inner(archive, f), out);
+            });
+        }).show();
     }
 
     private boolean newFolder(File parent) {
