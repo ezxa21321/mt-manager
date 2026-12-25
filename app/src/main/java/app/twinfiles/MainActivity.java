@@ -466,6 +466,18 @@ public class MainActivity extends AppCompatActivity {
                         });
                 image.setImageDrawable(d);
                 if (d instanceof android.graphics.drawable.Animatable) ((android.graphics.drawable.Animatable) d).start();
+                image.setOutlineProvider(new ViewOutlineProvider() {
+                    @Override public void getOutline(View v, android.graphics.Outline outline) {
+                        android.graphics.RectF r = new android.graphics.RectF(image.getDrawable().getBounds());
+                        image.getImageMatrix().mapRect(r);
+                        r.offset(image.getPaddingLeft(), image.getPaddingTop());
+                        int radius = dp(18);
+                        // the top edge is pushed above the picture, so only the bottom corners are rounded
+                        outline.setRoundRect((int) r.left, (int) r.top - radius, (int) r.right, (int) r.bottom, radius);
+                    }
+                });
+                image.setClipToOutline(true);
+                image.addOnLayoutChangeListener((v, l, t, rt, b, ol, ot, orr, ob) -> v.invalidateOutline());
                 content = image;
             } else if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) {
                 VideoView video = new VideoView(this);
