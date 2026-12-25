@@ -110,6 +110,7 @@ public class MainActivity extends AppCompatActivity {
         icon.setImageResource(icon(f));
         icon.setBackgroundResource(R.drawable.bg_icon);
         icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
@@ -427,8 +428,7 @@ public class MainActivity extends AppCompatActivity {
                 "Show dates: " + (prefs().getBoolean("dates", true) ? "on" : "off"),
                 "Sort by: " + sorts[prefs().getInt("sort", 0)],
                 "Theme: " + themes[prefs().getInt("theme", 2)],
-                "Font size: " + prefs().getInt("font", 14) + " sp",
-                "App icon"};
+                "Font size: " + prefs().getInt("font", 14) + " sp"};
         new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
             if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
@@ -440,7 +440,6 @@ public class MainActivity extends AppCompatActivity {
             edit.apply();
             if (i == 3) getDelegate().setLocalNightMode(nightMode(theme));
             if (i == 4) { recreate(); return; }
-            if (i == 5) { Tools.chooseIcon(this); return; }
             reload();
             settings();
         }).setPositiveButton("Close", null).show();
