@@ -1,1 +1,8 @@
-<resources><style name="App" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar"/></resources>
+<resources>
+  <style name="App" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+    <item name="materialAlertDialogTheme">@style/AnimatedDialog</item>
+  </style>
+  <style name="AnimatedDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+  </style>
+</resources>
