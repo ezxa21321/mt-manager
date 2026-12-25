@@ -119,6 +119,11 @@ public class MainActivity extends AppCompatActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(icon(f));
         icon.setBackgroundResource(R.drawable.bg_icon);
+        if (f != null && !isDir(f)) {
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            if (n.endsWith(".dex")) icon.setColorFilter(0xFF4CAF50);
+            if (n.endsWith(".arsc")) icon.setColorFilter(0xFFFF9800);
+        }
         icon.setPadding(dp(8), dp(8), dp(8), dp(8));
         if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -148,7 +153,8 @@ public class MainActivity extends AppCompatActivity {
         if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) return R.drawable.ic_audio;
         if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) return R.drawable.ic_video;
         if (n.matches(".*\\.(zip|jar|rar|7z)")) return R.drawable.ic_archive;
-        if (n.endsWith(".apk")) return R.drawable.ic_apk;
+        if (n.endsWith(".apk") || n.endsWith(".dex")) return R.drawable.ic_apk;
+        if (n.endsWith(".arsc")) return R.drawable.ic_archive;
         if (n.endsWith(".xml")) return R.drawable.ic_xml;
         return R.drawable.ic_file;
     }
@@ -327,6 +333,8 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (view(f, n)) return;
+        if (n.endsWith(".dex")) { DexTools.open(this, f); return; }
+        if (n.endsWith(".arsc")) { DexTools.arsc(this, f); return; }
         if (n.endsWith(".xml")) { xmlTools(f); return; }
         if (n.endsWith(".apk")) {
             new MaterialAlertDialogBuilder(this).setTitle(f.getName())
