@@ -7,6 +7,7 @@ import android.text.*;
 import android.text.style.*;
 import android.view.*;
 import android.widget.*;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import java.io.*;
 import java.nio.charset.*;
@@ -23,7 +24,8 @@ final class Player {
     private final TextView title, lyrics, time;
     private final ScrollView scroll;
     private final Wave wave;
-    private final ImageButton play;
+    private final MaterialButton play;
+    private final TextView artist;
     private final ImageView backdrop;
 
     static void open(MainActivity a, File f) { new Player(a, f); }
@@ -39,41 +41,71 @@ final class Player {
         Dialog dialog = new Dialog(a, R.style.App);
         LinearLayout box = column();
         box.setFitsSystemWindows(true);
-        box.setPadding(dp(16), dp(16), dp(16), dp(16));
+        box.setPadding(dp(24), dp(8), dp(24), dp(24));
+
+        com.google.android.material.appbar.MaterialToolbar bar = new com.google.android.material.appbar.MaterialToolbar(a);
+        bar.setTitle("Now playing");
+        bar.setNavigationIcon(Tools.glyph(a, "M7.4,8.6L12,13.2l4.6,-4.6L18,10l-6,6 -6,-6z"));
+        bar.setNavigationOnClickListener(v -> dialog.dismiss());
+
         backdrop = new ImageView(a);
-        backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (android.os.Build.VERSION.SDK_INT >= 31)
-            backdrop.setRenderEffect(RenderEffect.createBlurEffect(90f, 90f, Shader.TileMode.CLAMP));
-        title = label(20);
-        title.setMaxLines(2);
         lyrics = label(18);
-        lyrics.setLineSpacing(0, 1.4f);
+        lyrics.setLineSpacing(0, 1.5f);
+        lyrics.setPadding(dp(20), dp(20), dp(20), dp(20));
         scroll = new ScrollView(a);
         scroll.addView(lyrics);
-        glass(scroll, 32);
-        scroll.setPadding(dp(12), dp(12), dp(12), dp(12));
+        scroll.setVisibility(View.GONE);
+        com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(a);
+        card.setRadius(dp(28));
+        card.setStrokeWidth(0);
+        card.setCardBackgroundColor(MaterialColors.getColor(a,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0x22888888));
+        card.addView(backdrop, -1, -1);
+        card.addView(scroll, -1, -1);
+
+        title = label(22);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        artist = label(15);
+        artist.setAlpha(0.7f);
         wave = new Wave();
         time = label(12);
+
+        MaterialButton toggle = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        toggle.setText("Lyrics");
+        toggle.setOnClickListener(v -> {
+            boolean show = scroll.getVisibility() == View.GONE;
+            scroll.setVisibility(show ? View.VISIBLE : View.GONE);
+            backdrop.setVisibility(show ? View.GONE : View.VISIBLE);
+            toggle.setText(show ? "Cover" : "Lyrics");
+        });
+
         LinearLayout buttons = new LinearLayout(a);
         buttons.setGravity(Gravity.CENTER);
-        buttons.setPadding(0, dp(10), 0, dp(10));
-        glass(buttons, 48);
-        button(buttons, "M6,5h2v14H6z M19,5v14L9,12z", v -> change(-1));
-        play = button(buttons, "M8,5v14l11,-7z", v -> {
+        button(buttons, "M6,5h2v14H6z M19,5v14L9,12z", 64, false, v -> change(-1));
+        play = button(buttons, "M8,5v14l11,-7z", 96, true, v -> {
             if (media == null) return;
             if (media.isPlaying()) media.pause(); else media.start();
         });
-        button(buttons, "M6,6h12v12H6z", v -> {
+        button(buttons, "M16,5h2v14h-2z M5,5l10,7 -10,7z", 64, false, v -> change(1));
+        button(buttons, "M6,6h12v12H6z", 56, false, v -> {
             if (media == null) return;
             if (media.isPlaying()) media.pause();
             media.seekTo(0);
         });
-        button(buttons, "M16,5h2v14h-2z M5,5l10,7 -10,7z", v -> change(1));
+
+        box.addView(bar);
+        box.addView(card, new LinearLayout.LayoutParams(-1, 0, 1));
         box.addView(title);
-        box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        box.addView(wave, new LinearLayout.LayoutParams(-1, dp(64)));
+        box.addView(artist);
+        box.addView(wave, new LinearLayout.LayoutParams(-1, dp(48)));
         box.addView(time);
         box.addView(buttons);
+        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(-2, -2);
+        center.gravity = Gravity.CENTER_HORIZONTAL;
+        center.topMargin = dp(12);
+        box.addView(toggle, center);
 
         Runnable tick = new Runnable() {
             boolean playing;
@@ -83,7 +115,7 @@ final class Player {
                     time.setText(clock(at) + " / " + clock(media.getDuration()));
                     if (playing != media.isPlaying()) {
                         playing = media.isPlaying();
-                        set(play, playing ? "M6,5h4v14H6z M14,5h4v14h-4z" : "M8,5v14l11,-7z");
+                        play.setIcon(Tools.glyph(a, playing ? "M6,5h4v14H6z M14,5h4v14h-4z" : "M8,5v14l11,-7z"));
                     }
                     follow(at);
                     wave.invalidate();
@@ -91,10 +123,7 @@ final class Player {
                 wave.postDelayed(this, 40);
             }
         };
-        FrameLayout stage = new FrameLayout(a);
-        stage.addView(backdrop, -1, -1);
-        stage.addView(box, -1, -1);
-        dialog.setContentView(stage);
+        dialog.setContentView(box);
         dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.setOnDismissListener(d -> { wave.removeCallbacks(tick); release(); });
         dialog.show();
@@ -112,72 +141,58 @@ final class Player {
         TextView t = new TextView(a);
         t.setTextSize(sp);
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(Color.WHITE);
-        t.setPadding(0, 12, 0, 12);
+        t.setPadding(0, dp(4), 0, dp(4));
         return t;
     }
 
     private int dp(int value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
 
-    /** Translucent panel with a light rim, like a pane of glass. */
-    private void glass(View view, int radius) {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{0x55FFFFFF, 0x1AFFFFFF, 0x33FFFFFF});
-        g.setCornerRadius(dp(radius));
-        g.setStroke(dp(1), 0x66FFFFFF);
-        view.setBackground(g);
-    }
-
-    private ImageButton button(LinearLayout row, String icon, View.OnClickListener click) {
-        boolean main = row.getChildCount() == 1;
-        ImageButton b = new ImageButton(a);
-        glass(b, 60);
-        set(b, icon);
-        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = dp(main ? 26 : 20);
-        b.setPadding(pad, pad, pad, pad);
-        b.setOnClickListener(v -> {
-            v.animate().scaleX(0.85f).scaleY(0.85f).setDuration(80)
-                    .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(160));
-            click.onClick(v);
-        });
-        int size = dp(main ? 96 : 68);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(size, size);
-        p.setMargins(dp(5), 0, dp(5), 0);
+    private MaterialButton button(LinearLayout row, String icon, int size, boolean main, View.OnClickListener click) {
+        MaterialButton b = new MaterialButton(a, null, main
+                ? com.google.android.material.R.attr.materialIconButtonFilledStyle
+                : com.google.android.material.R.attr.materialIconButtonFilledTonalStyle);
+        b.setIcon(Tools.glyph(a, icon));
+        b.setIconSize(dp(size / 2));
+        b.setIconPadding(0);
+        b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        b.setPadding(0, 0, 0, 0);
+        b.setInsetTop(0);
+        b.setInsetBottom(0);
+        b.setGravity(Gravity.CENTER);
+        b.setCornerRadius(dp(main ? 28 : size / 2));
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(size), dp(size));
+        p.setMargins(dp(6), 0, dp(6), 0);
         row.addView(b, p);
+        b.setIconPadding(0);
         return b;
     }
 
-    private void set(ImageButton b, String icon) {
-        b.setImageDrawable(Tools.glyph(a, icon));
-        b.setColorFilter(Color.WHITE);
-    }
-
-    /** Cover art behind the glass, or a gradient when the track has none. */
+    /** Embedded cover art and artist name, with a note icon as the fallback. */
     private void artwork(File f) {
         Bitmap cover = null;
+        String name = null;
         android.media.MediaMetadataRetriever info = new android.media.MediaMetadataRetriever();
         try {
             info.setDataSource(f.getPath());
+            name = info.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST);
             byte[] data = info.getEmbeddedPicture();
             if (data != null) {
                 BitmapFactory.Options small = new BitmapFactory.Options();
-                small.inSampleSize = 4;
+                small.inSampleSize = 2;
                 cover = BitmapFactory.decodeByteArray(data, 0, data.length, small);
             }
         } catch (RuntimeException ignored) {
         } finally {
             try { info.release(); } catch (Exception ignored) { }
         }
+        artist.setText(name == null ? "Unknown artist" : name);
         if (cover != null) {
+            backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
             backdrop.setImageBitmap(cover);
-            backdrop.setColorFilter(0x77000000, PorterDuff.Mode.SRC_ATOP);
         } else {
-            backdrop.clearColorFilter();
-            backdrop.setImageDrawable(new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xFF4527A0, 0xFF12101C, 0xFF00695C}));
+            backdrop.setScaleType(ImageView.ScaleType.CENTER);
+            backdrop.setImageDrawable(Tools.glyph(a, "M12,3v10.6a4,4 0,1 0,2 3.4V7h4V3z"));
         }
     }
 
