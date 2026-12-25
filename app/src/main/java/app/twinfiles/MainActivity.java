@@ -8,6 +8,7 @@ import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.*;
 import java.nio.file.*;
@@ -133,6 +134,24 @@ public class MainActivity extends AppCompatActivity {
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
+    private int color(int attribute) {
+        return com.google.android.material.color.MaterialColors.getColor(this, attribute, 0xFF888888);
+    }
+
+    /** Hides the status and navigation bars; a swipe from the edge shows them for a moment. */
+    static void fullscreen(android.view.Window window) {
+        window.setDecorFitsSystemWindows(true);
+        android.view.WindowInsetsController bars = window.getInsetsController();
+        if (bars == null) return;
+        bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(android.view.WindowInsets.Type.systemBars());
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) fullscreen(getWindow());
+    }
+
     private View row(File f) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -140,7 +159,8 @@ public class MainActivity extends AppCompatActivity {
         ImageView icon = new ImageView(this);
         String n = f == null ? "" : f.getName().toLowerCase(Locale.ROOT);
         int image = R.drawable.ic_file, tile = 0xFF607D8B;
-        if (f == null || isDir(f)) { image = R.drawable.ic_folder; tile = 0xFFF5A623; }
+        if (f == null || isDir(f)) { image = R.drawable.ic_folder;
+            tile = color(com.google.android.material.R.attr.colorPrimaryContainer); }
         else if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic|svg)")) { image = R.drawable.ic_image; tile = 0xFF26A69A; }
         else if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) { image = R.drawable.ic_audio; tile = 0xFFEC407A; }
         else if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) { image = R.drawable.ic_video; tile = 0xFFEF5350; }
@@ -155,7 +175,8 @@ public class MainActivity extends AppCompatActivity {
         back.setCornerRadius(dp(12));
         icon.setBackground(back);
         icon.setImageResource(image);
-        icon.setColorFilter(0xFFFFFFFF);
+        icon.setColorFilter(f == null || isDir(f)
+                ? color(com.google.android.material.R.attr.colorOnPrimaryContainer) : 0xFFFFFFFF);
         icon.setPadding(dp(8), dp(8), dp(8), dp(8));
         if (!rootMode && f != null && !isDir(f)) Thumbs.load(icon, f);
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -250,17 +271,22 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout bottom = new LinearLayout(this);
         for (int i = 0; i < labels.length; i++) {
             Runnable tap = taps[i];
-            ImageButton button = new ImageButton(this);
-            button.setImageResource(icons[i]);
+            // Material 3 icon buttons; "New" is the emphasized tonal one
+            MaterialButton button = new MaterialButton(this, null, i == 2
+                    ? com.google.android.material.R.attr.materialIconButtonFilledTonalStyle
+                    : com.google.android.material.R.attr.materialIconButtonStyle);
+            button.setIconResource(icons[i]);
             button.setContentDescription(labels[i]);
-            button.setBackgroundColor(0);
             button.setOnClickListener(v -> {
                 v.animate().scaleX(0.75f).scaleY(0.75f).setDuration(80)
                         .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120));
                 tap.run();
             });
-            bottom.addView(button, new LinearLayout.LayoutParams(0, dp(56), 1));
+            FrameLayout slot = new FrameLayout(this);
+            slot.addView(button, new FrameLayout.LayoutParams(dp(i == 2 ? 64 : 48), dp(48), Gravity.CENTER));
+            bottom.addView(slot, new LinearLayout.LayoutParams(0, dp(72), 1));
         }
+        bottom.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
         screen.addView(bottom);
         setContentView(screen);
         screen.setAlpha(0f);

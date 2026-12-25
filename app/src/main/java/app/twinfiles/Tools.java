@@ -27,12 +27,12 @@ final class Tools {
         MaterialToolbar bar = new MaterialToolbar(a);
         bar.setTitle(name);
         bar.setTitleTextAppearance(a, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        EditText input = new EditText(a);
+        Lint.Editor input = new Lint.Editor(a);
         input.setTypeface(android.graphics.Typeface.MONOSPACE);
         input.setTextSize(13);
         input.setGravity(Gravity.TOP);
         input.setBackground(null);
-        input.setPadding(24, 16, 24, 16);
+        input.setPadding(24, 16, Math.round(32 * a.getResources().getDisplayMetrics().density), 16);
         input.setText(text);
         input.setFocusable(false);
 
@@ -42,7 +42,18 @@ final class Tools {
         Runnable status = () -> bar.setSubtitle((input.isFocusable() ? "Editing" : "Read only")
                 + (saved[0].contentEquals(input.getText()) ? "" : " \u2022 not saved"));
         String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-        Runnable paint = () -> highlight(input.getText(), ext);
+        TextView warning = new TextView(a);
+        warning.setTextColor(0xFFFFB300);
+        warning.setPadding(32, 12, 32, 12);
+        warning.setVisibility(android.view.View.GONE);
+        Runnable paint = () -> {
+            highlight(input.getText(), ext);
+            SortedMap<Integer, String> problems = Lint.check(input.getText().toString(), ext);
+            input.show(problems);
+            warning.setVisibility(problems.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+            if (!problems.isEmpty()) warning.setText("Line " + (problems.firstKey() + 1) + ": "
+                    + problems.get(problems.firstKey()) + (problems.size() > 1 ? "  (+" + (problems.size() - 1) + ")" : ""));
+        };
         input.addTextChangedListener(new TextWatcher() {
             private String old = "";
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -113,6 +124,7 @@ final class Tools {
         scroll.setSmoothScrollingEnabled(true);
         scroll.setScrollbarFadingEnabled(true);
         scroll.addView(input, new FrameLayout.LayoutParams(-1, -2));
+        box.addView(warning);
         box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         status.run();
@@ -120,6 +132,7 @@ final class Tools {
         dialog.setContentView(box);
         dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.show();
+        MainActivity.fullscreen(dialog.getWindow());
     }
 
     private static final class Edit {
@@ -206,6 +219,7 @@ final class Tools {
             web.loadDataWithBaseURL(base, page, "text/html", "utf-8", null);
         } catch (IOException e) { a.toast("Could not read: " + e.getMessage()); }
         dialog.show();
+        MainActivity.fullscreen(dialog.getWindow());
     }
 
     static void svg(MainActivity a, File f) {

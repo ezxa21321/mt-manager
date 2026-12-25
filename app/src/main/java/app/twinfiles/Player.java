@@ -236,6 +236,7 @@ final class Player {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
         dialog.show();
+        MainActivity.fullscreen(dialog.getWindow());
         load();
         seek.post(tick);
     }

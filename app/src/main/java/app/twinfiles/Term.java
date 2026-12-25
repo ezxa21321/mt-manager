@@ -61,9 +61,13 @@ final class Term {
         LinearLayout keys = new LinearLayout(a);
         int[] back = {0};
         for (String key : new String[]{"ESC", "TAB", "^C", "-", "/", "|", "UP", "DOWN", "LEFT", "RIGHT"}) {
-            TextView b = mono(a);
+            com.google.android.material.button.MaterialButton b = new com.google.android.material.button.MaterialButton(
+                    new android.view.ContextThemeWrapper(a, R.style.App), null,
+                    com.google.android.material.R.attr.materialButtonTonalStyle);
             b.setText(key);
-            b.setPadding(28, 24, 28, 24);
+            b.setAllCaps(false);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
             b.setOnClickListener(v -> {
                 int at = Math.max(0, input.getSelectionStart());
                 if (key.equals("ESC")) { input.setText(""); back[0] = 0; }
@@ -76,7 +80,9 @@ final class Term {
                     input.setSelection(input.length());
                 } else input.getText().insert(at, key.equals("TAB") ? "\t" : key);
             });
-            keys.addView(b);
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.setMargins(6, 0, 6, 0);
+            keys.addView(b, gap);
         }
         HorizontalScrollView row = new HorizontalScrollView(a);
         row.addView(keys);
@@ -86,6 +92,7 @@ final class Term {
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.setOnDismissListener(d -> a.reload());
         dialog.show();
+        MainActivity.fullscreen(dialog.getWindow());
         input.requestFocus();
         if (shell == null || !shell.isAlive() || shellIsRoot != root) { stop(); start(a, root, dir); }
     }
