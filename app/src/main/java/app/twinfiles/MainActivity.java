@@ -379,7 +379,10 @@ public class MainActivity extends AppCompatActivity {
     private void open(File f, File otherDir) {
         File archive = rootMode ? null : Arc.find(f);
         if (archive != null) {
-            if (archive.equals(f)) panes[active].go(f); else openInside(archive, f, otherDir);
+            if (!archive.equals(f)) openInside(archive, f, otherDir);
+            else if (f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(apk|apks|xapk)"))
+                Installer.open(this, f, () -> panes[active].go(f));
+            else panes[active].go(f);
             return;
         }
         String n = f.getName().toLowerCase(Locale.ROOT);
@@ -660,7 +663,7 @@ public class MainActivity extends AppCompatActivity {
         su("[ ! -e " + q(to) + " ] && " + (move ? "mv -- " : "cp -a -- ") + q(from) + " " + q(to));
     }
 
-    private void install(File f) { Installer.open(this, f); }
+    private void install(File f) { Installer.open(this, f, () -> panes[active].go(f)); }
 
     private static void unzip(File archive, File out) throws IOException {
         Files.createDirectory(out.toPath());

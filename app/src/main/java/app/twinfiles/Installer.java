@@ -6,6 +6,10 @@ import android.content.pm.*;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.widget.*;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.*;
 import java.nio.file.*;
@@ -18,13 +22,13 @@ final class Installer {
     private static boolean listening;
     private static final Set<Integer> sessions = new HashSet<>();
 
-    static void open(MainActivity a, File file) {
+    static void open(MainActivity a, File file, Runnable browse) {
         File work = new File(a.getCacheDir(), "install");
         List<File> parts = new ArrayList<>();
         a.run(() -> {
             if (file.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) parts.add(file);
             else unpack(file, work, parts);
-        }, () -> confirm(a, file, parts));
+        }, () -> sheet(a, file, parts, browse));
     }
 
     private static void unpack(File set, File work, List<File> parts) throws IOException {
@@ -49,29 +53,97 @@ final class Installer {
         if (parts.isEmpty()) throw new IOException("No APK files inside");
     }
 
-    private static void confirm(MainActivity a, File file, List<File> parts) {
+    private static void sheet(MainActivity a, File file, List<File> parts, Runnable browse) {
         PackageManager pm = a.getPackageManager();
         PackageInfo info = null;
         File main = null;
         for (File part : parts) {
-            info = pm.getPackageArchiveInfo(part.getPath(), 0);
+            info = pm.getPackageArchiveInfo(part.getPath(), PackageManager.GET_PERMISSIONS);
             if (info != null && info.applicationInfo != null) { main = part; break; }
         }
-        if (main == null) { a.toast("This is not a valid APK"); return; }
-        info.applicationInfo.sourceDir = info.applicationInfo.publicSourceDir = main.getPath();
+        if (main == null) { a.toast("Not a valid APK, showing contents"); browse.run(); return; }
+        ApplicationInfo app = info.applicationInfo;
+        app.sourceDir = app.publicSourceDir = main.getPath();
+        String name = info.packageName;
+        String[] permissions = info.requestedPermissions;
         String installed = null;
-        try { installed = pm.getPackageInfo(info.packageName, 0).versionName; }
+        try { installed = pm.getPackageInfo(name, 0).versionName; }
         catch (PackageManager.NameNotFoundException ignored) { }
         long size = 0;
         for (File part : parts) size += part.length();
-        String text = info.packageName + "\nVersion: " + info.versionName
-                + (installed == null ? "" : "\nInstalled: " + installed)
-                + "\nSize: " + android.text.format.Formatter.formatShortFileSize(a, size)
-                + "\nParts: " + parts.size();
-        new MaterialAlertDialogBuilder(a).setIcon(info.applicationInfo.loadIcon(pm))
-                .setTitle(info.applicationInfo.loadLabel(pm)).setMessage(text)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(installed == null ? "Install" : "Update", (d, w) -> install(a, parts)).show();
+
+        BottomSheetDialog sheet = new BottomSheetDialog(a);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a, 24), dp(a, 24), dp(a, 24), dp(a, 16));
+
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(app.loadIcon(pm));
+        LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(dp(a, 72), dp(a, 72));
+        middle.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(icon, middle);
+        box.addView(label(a, app.loadLabel(pm), 22, 1f));
+        box.addView(label(a, name, 13, 0.7f));
+        box.addView(label(a, (installed == null ? "" : installed + "  \u2192  ") + info.versionName
+                + "  \u2022  " + android.text.format.Formatter.formatShortFileSize(a, size)
+                + (parts.size() > 1 ? "  \u2022  " + parts.size() + " parts" : ""), 14, 1f));
+        box.addView(label(a, "Android API: min " + app.minSdkVersion + ", target " + app.targetSdkVersion, 13, 0.7f));
+
+        int filled = com.google.android.material.R.attr.materialButtonStyle;
+        int tonal = com.google.android.material.R.attr.materialIconButtonFilledTonalStyle;
+        int outlined = com.google.android.material.R.attr.materialButtonOutlinedStyle;
+        button(a, box, filled, installed == null ? "Install" : "Update", () -> { sheet.dismiss(); install(a, parts); });
+        button(a, box, tonal, "Open", () -> { sheet.dismiss(); browse.run(); });
+
+        LinearLayout row = new LinearLayout(a);
+        if (permissions != null)
+            button(a, row, outlined, "Permissions", () -> new MaterialAlertDialogBuilder(a)
+                    .setTitle("Permissions: " + permissions.length)
+                    .setItems(permissions, null).setPositiveButton("Close", null).show());
+        if (file.getName().toLowerCase(Locale.ROOT).endsWith(".apk"))
+            button(a, row, outlined, "Sign", () -> { sheet.dismiss(); Tools.sign(a, file); });
+        box.addView(row);
+
+        Intent launch = pm.getLaunchIntentForPackage(name);
+        if (installed != null) {
+            LinearLayout existing = new LinearLayout(a);
+            if (launch != null) button(a, existing, outlined, "Launch", () -> a.startActivity(launch));
+            button(a, existing, outlined, "App info", () -> a.startActivity(new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + name))));
+            box.addView(existing);
+        }
+
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(box);
+        sheet.setContentView(scroll);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        sheet.show();
+    }
+
+    private static int dp(Context c, int value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
+
+    private static TextView label(Context c, CharSequence text, int sp, float alpha) {
+        TextView view = new TextView(c);
+        view.setText(text);
+        view.setTextSize(sp);
+        view.setAlpha(alpha);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(0, dp(c, 4), 0, dp(c, 4));
+        return view;
+    }
+
+    /** Full width in a column, equal shares in a row. */
+    private static void button(MainActivity a, LinearLayout into, int style, String text, Runnable action) {
+        MaterialButton button = new MaterialButton(a, null, style);
+        button.setText(text);
+        button.setMinHeight(dp(a, 52));
+        button.setCornerRadius(dp(a, 26));
+        button.setOnClickListener(v -> action.run());
+        boolean row = into.getOrientation() == LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(row ? 0 : -1, -2, row ? 1 : 0);
+        size.setMargins(row ? dp(a, 4) : 0, dp(a, 4), row ? dp(a, 4) : 0, 0);
+        into.addView(button, size);
     }
 
     private static void install(MainActivity a, List<File> parts) {
