@@ -38,7 +38,6 @@ final class Crop {
         box.addView(save, new LinearLayout.LayoutParams(-1, -2));
         dialog.setContentView(box);
         dialog.show();
-        MainActivity.fullscreen(dialog.getWindow());
     }
 
     private static final class CropView extends View {

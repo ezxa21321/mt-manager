@@ -93,7 +93,6 @@ final class Term {
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.setOnDismissListener(d -> a.reload());
         dialog.show();
-        MainActivity.fullscreen(dialog.getWindow());
         input.requestFocus();
         if (shell == null || !shell.isAlive() || shellIsRoot != root) { stop(); start(a, root, dir); }
     }

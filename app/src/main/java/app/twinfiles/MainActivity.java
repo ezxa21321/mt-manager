@@ -138,20 +138,6 @@ public class MainActivity extends AppCompatActivity {
         return com.google.android.material.color.MaterialColors.getColor(this, attribute, 0xFF888888);
     }
 
-    /** Hides the status and navigation bars; a swipe from the edge shows them for a moment. */
-    static void fullscreen(android.view.Window window) {
-        window.setDecorFitsSystemWindows(true);
-        android.view.WindowInsetsController bars = window.getInsetsController();
-        if (bars == null) return;
-        bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        bars.hide(android.view.WindowInsets.Type.systemBars());
-    }
-
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (focused) fullscreen(getWindow());
-    }
-
     private View row(File f) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -674,17 +660,7 @@ public class MainActivity extends AppCompatActivity {
         su("[ ! -e " + q(to) + " ] && " + (move ? "mv -- " : "cp -a -- ") + q(from) + " " + q(to));
     }
 
-    private void install(File f) {
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName())));
-            return;
-        }
-        Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f);
-        startActivity(new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-    }
+    private void install(File f) { Installer.open(this, f); }
 
     private static void unzip(File archive, File out) throws IOException {
         Files.createDirectory(out.toPath());
@@ -745,7 +721,9 @@ public class MainActivity extends AppCompatActivity {
         List<String> items = new ArrayList<>();
         items.add("Extract →");
         boolean real = archive.equals(f);
-        if (real && f.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) Collections.addAll(items, "Install", "Sign");
+        String kind = f.getName().toLowerCase(Locale.ROOT);
+        if (real && kind.matches(".*\\.(apk|apks|xapk)")) items.add("Install");
+        if (real && kind.endsWith(".apk")) items.add("Sign");
         if (real) items.add("More…");
         new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setItems(items.toArray(new String[0]), (d, w) -> {
             String choice = items.get(w);

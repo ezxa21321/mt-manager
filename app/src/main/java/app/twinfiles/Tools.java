@@ -132,7 +132,6 @@ final class Tools {
         dialog.setContentView(box);
         dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.show();
-        MainActivity.fullscreen(dialog.getWindow());
     }
 
     private static final class Edit {
@@ -219,7 +218,6 @@ final class Tools {
             web.loadDataWithBaseURL(base, page, "text/html", "utf-8", null);
         } catch (IOException e) { a.toast("Could not read: " + e.getMessage()); }
         dialog.show();
-        MainActivity.fullscreen(dialog.getWindow());
     }
 
     static void svg(MainActivity a, File f) {
