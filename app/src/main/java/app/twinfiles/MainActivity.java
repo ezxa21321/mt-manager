@@ -368,6 +368,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (view(f, n)) return;
+        if (n.endsWith(".html") || n.endsWith(".htm")) { Tools.html(this, f); return; }
         if (n.endsWith(".dex")) { DexTools.open(this, f); return; }
         if (n.endsWith(".arsc")) { DexTools.arsc(this, f); return; }
         if (n.endsWith(".xml")) { xmlTools(f); return; }
@@ -441,7 +442,7 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton("Close", null).show();
     }
 
-    private void edit(File f, File target) {
+    void edit(File f, File target) {
         try {
             String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
                     .decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(f.toPath()))).toString();
