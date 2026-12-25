@@ -468,7 +468,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean view(File f, String n) {
-        if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) { music(f); return true; }
+        if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) { Player.open(this, f); return true; }
         try {
             View content;
             if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) {
@@ -540,46 +540,6 @@ public class MainActivity extends AppCompatActivity {
             settings();
         }).setPositiveButton("Close", null).show();
         return true;
-    }
-
-    private void music(File f) {
-        android.media.MediaPlayer player = new android.media.MediaPlayer();
-        try {
-            player.setDataSource(f.getPath());
-            player.prepare();
-        } catch (IOException e) {
-            player.release();
-            toast("Could not open: " + e.getMessage());
-            return;
-        }
-        SeekBar seek = new SeekBar(this);
-        seek.setPadding(48, 32, 48, 32);
-        seek.setMax(player.getDuration());
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                if (fromUser) player.seekTo(value);
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
-        });
-        Handler timer = new Handler(Looper.getMainLooper());
-        Runnable tick = new Runnable() {
-            @Override public void run() {
-                seek.setProgress(player.getCurrentPosition());
-                timer.postDelayed(this, 500);
-            }
-        };
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(f.getName()).setView(seek)
-                .setNeutralButton("Pause / Play", null)
-                .setPositiveButton("Close", null)
-                .setOnDismissListener(d -> { timer.removeCallbacks(tick); player.release(); })
-                .show();
-        dialog.getButton(-3).setOnClickListener(v -> {
-            if (player.isPlaying()) player.pause(); else player.start();
-        });
-        player.start();
-        tick.run();
     }
 
     private void hex(File f) {

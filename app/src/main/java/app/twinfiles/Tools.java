@@ -131,7 +131,7 @@ final class Tools {
     }
 
     /** A 24dp toolbar icon drawn from path data, in the theme's text color. */
-    private static android.graphics.drawable.Drawable glyph(MainActivity a, String data) {
+    static android.graphics.drawable.Drawable glyph(MainActivity a, String data) {
         int size = Math.round(24 * a.getResources().getDisplayMetrics().density);
         android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
