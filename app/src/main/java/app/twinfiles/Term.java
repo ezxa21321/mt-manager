@@ -63,11 +63,12 @@ final class Term {
         for (String key : new String[]{"ESC", "TAB", "^C", "-", "/", "|", "UP", "DOWN", "LEFT", "RIGHT"}) {
             com.google.android.material.button.MaterialButton b = new com.google.android.material.button.MaterialButton(
                     new android.view.ContextThemeWrapper(a, R.style.App), null,
-                    com.google.android.material.R.attr.materialButtonTonalStyle);
+                    com.google.android.material.R.attr.materialIconButtonFilledTonalStyle);
             b.setText(key);
             b.setAllCaps(false);
             b.setMinWidth(0);
             b.setMinimumWidth(0);
+            b.setPadding(32, 0, 32, 0);
             b.setOnClickListener(v -> {
                 int at = Math.max(0, input.getSelectionStart());
                 if (key.equals("ESC")) { input.setText(""); back[0] = 0; }
