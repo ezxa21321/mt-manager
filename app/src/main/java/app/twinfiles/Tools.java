@@ -231,34 +231,58 @@ final class Tools {
     }
 
     static void sign(MainActivity a, File apk) {
+        String[] schemes = {"Default (automatic)", "V1", "V1 + V2", "V1 + V2 + V3",
+                "V2 (Android 7.0+)", "V2 + V3 (Android 7.0+)", "V3 (Android 9.0+)"};
         File key = new File(a.getFilesDir(), "sign.p12");
-        if (!key.exists()) { a.run(() -> signWith(apk, null, null)); return; }
-        a.ask("Keystore password", "", pass -> a.run(() -> signWith(apk, key, pass.toCharArray())));
+        int[] chosen = {0};
+        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(a)
+                .setTitle(key.exists() ? "Sign with imported key" : "Sign with default key")
+                .setSingleChoiceItems(schemes, 0, (d, i) -> chosen[0] = i)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Sign", (d, w) -> {
+                    if (!key.exists()) a.run(() -> signWith(apk, null, null, chosen[0]));
+                    else a.ask("Keystore password", "", pass -> a.run(() -> signWith(apk, key, pass.toCharArray(), chosen[0])));
+                });
+        if (key.exists()) dialog.setNeutralButton("Remove key", (d, w) -> {
+            a.toast(key.delete() ? "Imported key removed" : "Could not remove the key");
+        });
+        dialog.show();
     }
 
-    private static void signWith(File apk, File file, char[] pass) throws IOException {
+    private static void signWith(File apk, File file, char[] pass, int scheme) throws IOException {
         File out = new File(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "_signed.apk");
         if (out.exists()) throw new IOException("Already exists: " + out.getName());
         try {
             KeyStore store = KeyStore.getInstance(file == null ? "AndroidKeyStore" : "PKCS12");
             if (file == null) {
                 store.load(null);
-                if (!store.containsAlias("less")) {
+                if (!store.containsAlias("less2")) {
                     KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
-                    gen.initialize(new KeyGenParameterSpec.Builder("less", KeyProperties.PURPOSE_SIGN)
+                    gen.initialize(new KeyGenParameterSpec.Builder("less2", KeyProperties.PURPOSE_SIGN)
                             .setKeySize(2048)
-                            .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
+                            .setDigests(KeyProperties.DIGEST_SHA1, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
                             .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1).build());
                     gen.generateKeyPair();
                 }
             } else {
                 try (InputStream in = Files.newInputStream(file.toPath())) { store.load(in, pass); }
             }
-            String alias = file == null ? "less" : store.aliases().nextElement();
+            String alias = file == null ? "less2" : store.aliases().nextElement();
             PrivateKey key = (PrivateKey) store.getKey(alias, pass);
             X509Certificate cert = (X509Certificate) store.getCertificate(alias);
             ApkSigner.SignerConfig config = new ApkSigner.SignerConfig.Builder("CERT", key, List.of(cert)).build();
-            new ApkSigner.Builder(List.of(config)).setInputApk(apk).setOutputApk(out).build().sign();
+            ApkSigner.Builder signer = new ApkSigner.Builder(List.of(config)).setInputApk(apk).setOutputApk(out);
+            if (scheme > 0) {
+                signer.setV1SigningEnabled(scheme <= 3)
+                        .setV2SigningEnabled(scheme >= 2 && scheme <= 5)
+                        .setV3SigningEnabled(scheme == 3 || scheme >= 5)
+                        .setV4SigningEnabled(false);
+                // without V1 the package cannot target older Android than the scheme supports
+                if (scheme == 4 || scheme == 5) signer.setMinSdkVersion(24);
+                if (scheme == 6) signer.setMinSdkVersion(28);
+            } else signer.setV4SigningEnabled(false);
+            signer.build().sign();
+            out.setReadable(true);
         } catch (Exception e) { throw new IOException("Signing failed: " + e.getMessage(), e); }
     }
 
