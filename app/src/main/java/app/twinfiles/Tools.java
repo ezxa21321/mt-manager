@@ -189,7 +189,17 @@ final class Tools {
         web.getSettings().setAllowFileAccess(true);
         web.getSettings().setBuiltInZoomControls(true);
         web.getSettings().setDisplayZoomControls(false);
-        web.setWebViewClient(new android.webkit.WebViewClient());
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setUseWideViewPort(true);
+        web.getSettings().setLoadWithOverviewMode(true);
+        web.setWebChromeClient(new android.webkit.WebChromeClient());
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) a.toast("HTML error: " + error.getDescription());
+            }
+        });
         bar.getMenu().add("JS on/off").setOnMenuItemClickListener(i -> {
             boolean on = !web.getSettings().getJavaScriptEnabled();
             web.getSettings().setJavaScriptEnabled(on);
@@ -204,7 +214,11 @@ final class Tools {
         dialog.setContentView(box);
         dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.setOnDismissListener(d -> web.destroy());
-        web.loadUrl(android.net.Uri.fromFile(f).toString());
+        try {
+            String page = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            String base = android.net.Uri.fromFile(f).toString();
+            web.loadDataWithBaseURL(base, page, "text/html", "utf-8", null);
+        } catch (IOException e) { a.toast("Could not read: " + e.getMessage()); }
         dialog.show();
     }
 
