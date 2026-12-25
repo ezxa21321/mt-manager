@@ -108,7 +108,14 @@ final class Tools {
             return true;
         });
         box.addView(bar);
-        box.addView(input, new LinearLayout.LayoutParams(-1, 0, 1));
+        // the ScrollView gives momentum scrolling, which a bare EditText lacks
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFillViewport(true);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setScrollbarFadingEnabled(true);
+        scroll.addView(input, new FrameLayout.LayoutParams(-1, -2));
+        box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         status.run();
         paint.run();
         dialog.setContentView(box);
