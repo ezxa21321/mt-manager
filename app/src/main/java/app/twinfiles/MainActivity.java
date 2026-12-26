@@ -250,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
         bar.getMenu().add("Terminal").setOnMenuItemClickListener(i -> terminal());
         bar.getMenu().add("Root on/off").setOnMenuItemClickListener(i -> toggleRoot());
         screen.addView(bar);
+        barSpace(prefs().getInt("barSpace", 6));
         LinearLayout row = new LinearLayout(this);
         rootMode = state != null && state.getBoolean("root");
         for (int i = 0; i < 2; i++) {
@@ -574,7 +575,8 @@ public class MainActivity extends AppCompatActivity {
                 "Colors: " + ACCENT_NAMES[prefs().getInt("accent", 0)],
                 "Custom su command: " + (Access.custom.isEmpty() ? "auto" : Access.custom),
                 "Request root access: " + (prefs().getBoolean("rootStart", false) ? "on" : "off"),
-                "Request shell access: " + (prefs().getBoolean("shellStart", false) ? "on" : "off")};
+                "Request shell access: " + (prefs().getBoolean("shellStart", false) ? "on" : "off"),
+                "Space before toolbar: " + prefs().getInt("barSpace", 6) + " dp"};
         new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
             if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
@@ -598,6 +600,7 @@ public class MainActivity extends AppCompatActivity {
             if (i == 8) accessDialog("shellStart", "Request shell access",
                     "If root access is not obtained at startup, the app will try to use Shizuku to get shell access. "
                             + "Restart the app after changing this option.");
+            if (i == 9) { spaceDialog(); return; }
             if (i >= 7) return;
             edit.apply();
             if (i == 4) { recreate(); return; }
@@ -650,6 +653,35 @@ public class MainActivity extends AppCompatActivity {
             timer.removeCallbacksAndMessages(null);
             return text.toString();
         } catch (IOException e) { return e.getMessage() + "\n"; }
+    }
+
+    private void barSpace(int value) {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) bar.getLayoutParams();
+        params.topMargin = dp(value);
+        bar.setLayoutParams(params);
+    }
+
+    /** Slider from 6 to 30 dp with a live preview; Cancel restores the old value. */
+    private void spaceDialog() {
+        int old = prefs().getInt("barSpace", 6);
+        SeekBar slider = new SeekBar(this);
+        slider.setMin(6);
+        slider.setMax(30);
+        slider.setProgress(old);
+        slider.setPadding(dp(32), dp(24), dp(32), dp(8));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Space before toolbar: " + old + " dp").setView(slider)
+                .setNegativeButton("Cancel", (d, w) -> barSpace(old))
+                .setPositiveButton("Save", (d, w) -> prefs().edit().putInt("barSpace", slider.getProgress()).apply())
+                .setOnCancelListener(d -> barSpace(old)).show();
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int value, boolean fromUser) {
+                dialog.setTitle("Space before toolbar: " + value + " dp");
+                barSpace(value);
+            }
+            @Override public void onStartTrackingTouch(SeekBar view) { }
+            @Override public void onStopTrackingTouch(SeekBar view) { }
+        });
     }
 
     private void suDialog() {
