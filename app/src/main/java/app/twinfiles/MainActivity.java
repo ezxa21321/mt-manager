@@ -138,6 +138,12 @@ public class MainActivity extends AppCompatActivity {
         return com.google.android.material.color.MaterialColors.getColor(this, attribute, 0xFF888888);
     }
 
+    private static android.animation.Animator scale(View view, float to) {
+        return android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to)).setDuration(120);
+    }
+
     private View row(File f) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -150,12 +156,12 @@ public class MainActivity extends AppCompatActivity {
         else if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic|svg)")) { image = R.drawable.ic_image; tile = 0xFF26A69A; }
         else if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) { image = R.drawable.ic_audio; tile = 0xFFEC407A; }
         else if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) { image = R.drawable.ic_video; tile = 0xFFEF5350; }
-        else if (n.matches(".*\\.(zip|jar|rar|7z|apks|xapk)")) { image = R.drawable.ic_archive; tile = 0xFF8D6E63; }
+        else if (n.matches(".*\\.(zip|jar|rar|cbr|cbz|7z|tar|tgz|tbz2|txz|gz|bz2|xz|aar|war|epub|apks|xapk)")) { image = R.drawable.ic_archive; tile = 0xFF8D6E63; }
         else if (n.endsWith(".apk")) { image = R.drawable.ic_apk; tile = 0xFF43A047; }
         else if (n.endsWith(".dex")) { image = R.drawable.ic_dex; tile = 0xFF2E7D32; }
         else if (n.endsWith(".arsc")) { image = R.drawable.ic_archive; tile = 0xFFFB8C00; }
         else if (n.endsWith(".xml")) { image = R.drawable.ic_xml; tile = 0xFF7E57C2; }
-        else if (n.matches(".*\\.(java|kt|c|h|cpp|cs|py|js|json|html|css|sh|smali)")) { image = R.drawable.ic_code; tile = 0xFF1E88E5; }
+        else if (n.matches(".*\\.(java|kt|kts|c|h|hpp|hh|hxx|cpp|cc|cxx|cs|py|js|jsx|ts|tsx|json|html|css|sh|smali|go|rs|php|rb|swift|dart|lua|sql|gradle|yml|yaml|toml|ini|cfg|conf|properties|pro|cmake|mk|glsl|vert|frag)")) { image = R.drawable.ic_code; tile = 0xFF1E88E5; }
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
         back.setColor(tile);
         back.setCornerRadius(dp(12));
@@ -183,6 +189,11 @@ public class MainActivity extends AppCompatActivity {
             text.addView(date);
         }
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        // rows shrink slightly while pressed
+        android.animation.StateListAnimator press = new android.animation.StateListAnimator();
+        press.addState(new int[]{android.R.attr.state_pressed}, scale(row, 0.96f));
+        press.addState(new int[0], scale(row, 1f));
+        row.setStateListAnimator(press);
         return row;
     }
 
@@ -440,7 +451,7 @@ public class MainActivity extends AppCompatActivity {
                                     .setMessage(out).setPositiveButton("Close", null).show());
                         });
                     }).show();
-        } else if (f.length() > 256 * 1024) {
+        } else if (f.length() > 1024 * 1024) {
             hex(f);
         } else edit(f, f);
     }
@@ -480,10 +491,20 @@ public class MainActivity extends AppCompatActivity {
 
     void edit(File f, File target) {
         try {
-            String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
-                    .decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(f.toPath()))).toString();
+            byte[] bytes = Files.readAllBytes(f.toPath());
+            java.nio.charset.Charset charset = java.nio.charset.StandardCharsets.UTF_8;
+            String text;
+            try {
+                text = charset.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            } catch (java.nio.charset.CharacterCodingException e) {
+                // zero bytes mean a binary file; otherwise it is most likely an old Cyrillic text
+                for (byte b : bytes) if (b == 0) throw e;
+                charset = java.nio.charset.Charset.forName("windows-1251");
+                text = new String(bytes, charset);
+            }
+            java.nio.charset.Charset encoding = charset;
             Tools.editor(this, f.getName(), text, target, body -> run(() -> {
-                Files.write(f.toPath(), body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Files.write(f.toPath(), body.getBytes(encoding));
                 if (!f.equals(target)) su("cat " + q(f) + " > " + q(target));
             }));
         } catch (IOException e) { hex(f); }

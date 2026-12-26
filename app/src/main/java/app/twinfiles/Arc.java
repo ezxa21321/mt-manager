@@ -18,7 +18,7 @@ final class Arc {
     private static Map<String, Item> cached;
 
     static boolean isArchive(String name) {
-        return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|apk|jar|apks|xapk|rar)");
+        return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|apk|jar|apks|xapk|aar|war|ear|epub|docx|xlsx|pptx|odt|ods|odp|cbz|ipa|rar|cbr|7z|tar|tgz|tbz2|txz|gz|bz2|xz)");
     }
 
     /** The archive file that is the path itself or one of its parents, or null. */
@@ -38,7 +38,9 @@ final class Arc {
         String key = archive.getPath() + archive.lastModified() + archive.length();
         if (key.equals(cachedKey)) return cached;
         Map<String, Item> items = new HashMap<>();
-        if (isRar(archive)) {
+        if (isStream(archive)) {
+            walk(archive, (name, dir, size, time, in) -> put(items, name, dir, size, time));
+        } else if (isRar(archive)) {
             try (Archive rar = new Archive(archive)) {
                 for (FileHeader h : rar.getFileHeaders())
                     put(items, h.getFileName(), h.isDirectory(), h.getFullUnpackSize(),
@@ -55,7 +57,50 @@ final class Arc {
         return items;
     }
 
-    private static boolean isRar(File f) { return f.getName().toLowerCase(Locale.ROOT).endsWith(".rar"); }
+    private static boolean isRar(File f) { return f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(rar|cbr)"); }
+
+    /** Formats read entry by entry with Commons Compress. */
+    private static boolean isStream(File f) {
+        return f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(7z|tar|tgz|tbz2|txz|gz|bz2|xz)");
+    }
+
+    private interface Visitor { void entry(String name, boolean dir, long size, long time, InputStream in) throws IOException; }
+
+    private static void walk(File file, Visitor visitor) throws IOException {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".7z")) {
+            try (org.apache.commons.compress.archivers.sevenz.SevenZFile seven =
+                    org.apache.commons.compress.archivers.sevenz.SevenZFile.builder().setFile(file).get()) {
+                InputStream current = new InputStream() {
+                    @Override public int read() throws IOException { return seven.read(); }
+                    @Override public int read(byte[] b, int off, int len) throws IOException { return seven.read(b, off, len); }
+                };
+                for (org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry e; (e = seven.getNextEntry()) != null; )
+                    visitor.entry(e.getName(), e.isDirectory(), e.getSize(),
+                            e.getHasLastModifiedDate() ? e.getLastModifiedDate().getTime() : 0, current);
+            }
+            return;
+        }
+        InputStream in = new BufferedInputStream(Files.newInputStream(file.toPath()));
+        try {
+            if (name.matches(".*\\.(gz|tgz)")) in = new GZIPInputStream(in);
+            else if (name.matches(".*\\.(bz2|tbz2)"))
+                in = new org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(in);
+            else if (name.matches(".*\\.(xz|txz)"))
+                in = new org.apache.commons.compress.compressors.xz.XZCompressorInputStream(in);
+            if (!name.matches(".*(\\.tar(\\.\\w+)?|\\.(tgz|tbz2|txz))")) {
+                // a single compressed file, such as log.txt.gz
+                visitor.entry(file.getName().substring(0, file.getName().lastIndexOf('.')), false, 0, file.lastModified(), in);
+                return;
+            }
+            org.apache.commons.compress.archivers.tar.TarArchiveInputStream tar =
+                    new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(in);
+            for (org.apache.commons.compress.archivers.tar.TarArchiveEntry e; (e = tar.getNextEntry()) != null; )
+                if (!e.isSymbolicLink())
+                    visitor.entry(e.getName().replaceFirst("^\\./", ""), e.isDirectory(), e.getSize(),
+                            e.getModTime().getTime(), tar);
+        } finally { in.close(); }
+    }
 
     private static IOException rarError(Exception e) {
         return new IOException("Cannot read this RAR (RAR5 is not supported): " + e.getClass().getSimpleName(), e);
@@ -79,6 +124,16 @@ final class Arc {
 
     /** Writes one file, or a whole folder ("" is everything), to dest. */
     static void extract(File archive, String what, File dest) throws IOException {
+        if (isStream(archive)) {
+            walk(archive, (name, dir, size, time, in) -> {
+                File out = target(clean(name), what, dest);
+                if (out == null) return;
+                if (dir) { Files.createDirectories(out.toPath()); return; }
+                Files.createDirectories(out.getParentFile().toPath());
+                Files.copy(in, out.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            });
+            return;
+        }
         if (isRar(archive)) {
             try (Archive rar = new Archive(archive)) {
                 for (FileHeader h : rar.getFileHeaders()) {

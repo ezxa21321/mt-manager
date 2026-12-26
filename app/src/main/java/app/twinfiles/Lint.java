@@ -15,7 +15,7 @@ final class Lint {
         if (text.length() > 100000 || ext.matches("txt|md|log|csv")) return found;
         if (ext.equals("json")) json(text, found);
         else if (ext.matches("xml|svg")) xml(text, found);
-        else if (ext.matches("py|sh|rb|pl|java|kt|kts|c|h|cpp|hpp|cc|cs|js|jsx|ts|tsx|go|rs|php|swift|dart|scala|gradle|groovy|css|scss|lua|sql"))
+        else if (ext.matches("py|sh|rb|pl|java|kt|kts|c|h|cpp|hpp|hh|hxx|cxx|cc|cs|js|jsx|ts|tsx|go|rs|php|swift|dart|scala|gradle|groovy|css|scss|lua|sql"))
             code(text, ext, found);
         return found;
     }

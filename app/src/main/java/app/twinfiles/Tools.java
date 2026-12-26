@@ -124,6 +124,7 @@ final class Tools {
         scroll.setSmoothScrollingEnabled(true);
         scroll.setScrollbarFadingEnabled(true);
         scroll.addView(input, new FrameLayout.LayoutParams(-1, -2));
+        box.setLayoutTransition(new android.animation.LayoutTransition());
         box.addView(warning);
         box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -150,7 +151,7 @@ final class Tools {
     private static void highlight(Editable text, String ext) {
         boolean hash = ext.matches("py|sh|rb|yml|yaml|toml|properties|pl|smali");
         boolean markup = ext.matches("xml|html|htm|svg");
-        boolean code = hash || markup || ext.matches("java|kt|c|h|cpp|hpp|cs|js|ts|json|go|rs|php|swift|css|gradle|lua|sql");
+        boolean code = hash || markup || ext.matches("java|kt|kts|c|h|hpp|hh|hxx|cpp|cc|cxx|cs|js|jsx|ts|tsx|json|go|rs|php|swift|dart|css|gradle|lua|sql|cmake|mk|glsl|vert|frag");
         for (ForegroundColorSpan s : text.getSpans(0, text.length(), ForegroundColorSpan.class)) text.removeSpan(s);
         if (!code || text.length() > 100000) return;
         paint(text, "\\b(def|class|import|from|return|if|elif|else|for|while|try|except|finally|catch|switch|case|break|continue|public|private|protected|static|final|void|int|long|float|double|boolean|char|new|this|self|fun|val|var|let|const|function|fn|func|struct|package|include|then|fi|do|done|echo|in|and|or|not|true|false|null|None|True|False|lambda|with|as|async|await)\\b", 0xFFC678DD);
