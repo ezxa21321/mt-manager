@@ -37,6 +37,10 @@ final class Crop {
         });
         box.addView(save, new LinearLayout.LayoutParams(-1, -2));
         dialog.setContentView(box);
+        dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
+        view.setScaleX(0.9f);
+        view.setScaleY(0.9f);
+        view.animate().scaleX(1f).scaleY(1f).setStartDelay(100).setDuration(250);
         dialog.show();
     }
 

@@ -124,6 +124,10 @@ final class Installer {
         sheet.getBehavior().setSkipCollapsed(true);
         sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         sheet.show();
+        icon.setScaleX(0.4f);
+        icon.setScaleY(0.4f);
+        icon.animate().scaleX(1f).scaleY(1f).setDuration(450)
+                .setInterpolator(new android.view.animation.OvershootInterpolator());
     }
 
     private static int dp(Context c, int value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }

@@ -189,6 +189,9 @@ final class Player {
             boolean show = lyricsScroll.getVisibility() == View.GONE;
             lyricsScroll.setVisibility(show ? View.VISIBLE : View.GONE);
             backdrop.setVisibility(show ? View.GONE : View.VISIBLE);
+            View appearing = show ? lyricsScroll : backdrop;
+            appearing.setAlpha(0f);
+            appearing.animate().alpha(1f).setDuration(280);
             lyricsButton.setText(show ? "Cover" : "Lyrics");
         });
         extras.addView(lyricsButton);
@@ -398,6 +401,11 @@ final class Player {
         File f = tracks.get(index);
         loadLyrics(f);
         artwork(f);
+        for (View changed : new View[]{title, artist, backdrop}) {
+            changed.setAlpha(0f);
+            changed.setTranslationY(dp(12));
+            changed.animate().alpha(1f).translationY(0).setDuration(300);
+        }
 
         MediaPlayer next = new MediaPlayer();
         try {

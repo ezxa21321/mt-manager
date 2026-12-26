@@ -89,6 +89,7 @@ final class Term {
         row.addView(keys);
         box.addView(row);
         dialog.setContentView(box);
+        dialog.getWindow().setWindowAnimations(android.R.style.Animation_InputMethod);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.setOnDismissListener(d -> a.reload());
