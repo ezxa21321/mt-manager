@@ -233,6 +233,7 @@ public class MainActivity extends AppCompatActivity {
                 new com.google.android.material.color.DynamicColorsOptions.Builder()
                         .setContentBasedSource(ACCENTS[accent]).build());
         showHidden = prefs().getBoolean("hidden", false);
+        Access.custom = prefs().getString("su", "");
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setFitsSystemWindows(true);
@@ -287,6 +288,7 @@ public class MainActivity extends AppCompatActivity {
         bottom.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
         screen.addView(bottom);
         setContentView(screen);
+        if (state == null) requestAccess();
         screen.setAlpha(0f);
         screen.animate().alpha(1f).setDuration(300);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
@@ -400,7 +402,7 @@ public class MainActivity extends AppCompatActivity {
         String n = f.getName().toLowerCase(Locale.ROOT);
         if (rootMode) {
             try {
-                File tmp = new File(getCacheDir(), f.getName());
+                File tmp = new File(Access.shell ? getExternalCacheDir() : getCacheDir(), f.getName());
                 tmp.createNewFile();
                 su("cat " + q(f) + " > " + q(tmp));
                 if (n.matches(".*\\.(apk|zip|jar)")) { toast("Copy it to phone storage first"); return; }
@@ -569,7 +571,10 @@ public class MainActivity extends AppCompatActivity {
                 "Sort by: " + sorts[prefs().getInt("sort", 0)],
                 "Theme: " + themes[prefs().getInt("theme", 2)],
                 "Font size: " + prefs().getInt("font", 14) + " sp",
-                "Colors: " + ACCENT_NAMES[prefs().getInt("accent", 0)]};
+                "Colors: " + ACCENT_NAMES[prefs().getInt("accent", 0)],
+                "Custom su command: " + (Access.custom.isEmpty() ? "auto" : Access.custom),
+                "Request root access: " + (prefs().getBoolean("rootStart", false) ? "on" : "off"),
+                "Request shell access: " + (prefs().getBoolean("shellStart", false) ? "on" : "off")};
         new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
             if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
@@ -587,6 +592,13 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             if (i == 4) edit.putInt("font", prefs().getInt("font", 14) >= 20 ? 12 : prefs().getInt("font", 14) + 1);
+            if (i == 6) { suDialog(); return; }
+            if (i == 7) accessDialog("rootStart", "Request root access",
+                    "Request root permissions at startup. Restart the app after changing this option.");
+            if (i == 8) accessDialog("shellStart", "Request shell access",
+                    "If root access is not obtained at startup, the app will try to use Shizuku to get shell access. "
+                            + "Restart the app after changing this option.");
+            if (i >= 7) return;
             edit.apply();
             if (i == 4) { recreate(); return; }
             reload();
@@ -623,9 +635,8 @@ public class MainActivity extends AppCompatActivity {
     static String exec(String command, File[] cwd, boolean asRoot) {
         try {
             String script = "cd " + q(cwd[0]) + " || exit 1\n" + command + "\necho; echo __CWD__$PWD";
-            ProcessBuilder builder = asRoot ? new ProcessBuilder("su", "-c", script)
-                    : new ProcessBuilder("sh", "-c", script);
-            java.lang.Process p = builder.redirectErrorStream(true).start();
+            java.lang.Process p = asRoot ? Access.start(script, null)
+                    : new ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start();
             p.getOutputStream().close();
             Handler timer = new Handler(Looper.getMainLooper());
             timer.postDelayed(p::destroyForcibly, 30000);
@@ -641,11 +652,57 @@ public class MainActivity extends AppCompatActivity {
         } catch (IOException e) { return e.getMessage() + "\n"; }
     }
 
+    private void suDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine();
+        input.setText(Access.custom);
+        input.setHint("auto");
+        new MaterialAlertDialogBuilder(this).setTitle("Custom su command")
+                .setMessage("The command used to request root access. Leave empty to detect it automatically.")
+                .setView(input).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    Access.custom = input.getText().toString().trim();
+                    prefs().edit().putString("su", Access.custom).apply();
+                }).show();
+    }
+
+    private void accessDialog(String key, String title, String message) {
+        new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
+                .setNegativeButton("Off", (d, w) -> prefs().edit().putBoolean(key, false).apply())
+                .setPositiveButton("On", (d, w) -> prefs().edit().putBoolean(key, true).apply()).show();
+    }
+
+    /** Applies the startup options: root first, then shell through Shizuku. */
+    private void requestAccess() {
+        boolean root = prefs().getBoolean("rootStart", false), viaShell = prefs().getBoolean("shellStart", false);
+        if (!root && !viaShell) return;
+        new Thread(() -> {
+            boolean granted = false;
+            if (root) {
+                try { granted = su("id -u").trim().equals("0"); }
+                catch (IOException ignored) { }
+            }
+            boolean ok = granted;
+            runOnUiThread(() -> {
+                if (ok) enterPrivileged();
+                else if (viaShell) Access.requestShell(this, this::enterPrivileged);
+                else toast("Root is not available");
+            });
+        }).start();
+    }
+
+    private void enterPrivileged() {
+        if (rootMode || isDestroyed()) return;
+        rootMode = true;
+        for (Pane p : panes) p.root = new File("/");
+        reload();
+    }
+
     private boolean toggleRoot() {
         if (busy) return true;
         if (!rootMode) {
             try {
-                if (!su("id -u").trim().equals("0")) throw new IOException("no uid 0");
+                if (!su("id -u").trim().equals(Access.shell ? "2000" : "0")) throw new IOException("no access");
             } catch (IOException e) { toast("Root is not available"); return true; }
         }
         rootMode = !rootMode;
@@ -674,7 +731,7 @@ public class MainActivity extends AppCompatActivity {
     private static String q(File f) { return "'" + f.getPath().replace("'", "'\\''") + "'"; }
 
     private static String su(String command) throws IOException {
-        java.lang.Process p = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+        java.lang.Process p = Access.start(command, null);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         for (int n; (n = p.getInputStream().read(chunk)) != -1; ) bytes.write(chunk, 0, n);

@@ -108,9 +108,13 @@ final class Term {
 
     private static void start(MainActivity a, boolean root, File dir) {
         try {
-            ProcessBuilder builder = new ProcessBuilder(root ? "su" : "sh").redirectErrorStream(true).directory(dir);
-            builder.environment().put("HOME", a.getFilesDir().getPath());
-            java.lang.Process p = builder.start();
+            java.lang.Process p;
+            if (root) p = Access.start(null, dir);
+            else {
+                ProcessBuilder builder = new ProcessBuilder("sh").redirectErrorStream(true).directory(dir);
+                builder.environment().put("HOME", a.getFilesDir().getPath());
+                p = builder.start();
+            }
             shell = p;
             shellIsRoot = root;
             send(a, root, "cd '" + dir.getPath().replace("'", "'\\''") + "'\n");
