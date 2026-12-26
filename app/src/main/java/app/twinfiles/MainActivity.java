@@ -19,6 +19,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialToolbar bar;
     private boolean busy, rootMode, showHidden;
     private int active;
+    private Snow snow;
     private static final String[] ACCENT_NAMES = {"Wallpaper (Monet)", "Ocean blue", "Forest green", "Sakura pink", "Sunset orange"};
     private static final int[] ACCENTS = {0, 0xFF1565C0, 0xFF2E7D32, 0xFFD81B60, 0xFFEF6C00};
     private final Map<File, Arc.Item> virtual = new HashMap<>();
@@ -290,9 +291,18 @@ public class MainActivity extends AppCompatActivity {
             slot.addView(button, new FrameLayout.LayoutParams(dp(i == 2 ? 64 : 48), dp(48), Gravity.CENTER));
             bottom.addView(slot, new LinearLayout.LayoutParams(0, dp(72), 1));
         }
-        bottom.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
+        android.graphics.drawable.GradientDrawable panel = new android.graphics.drawable.GradientDrawable();
+        panel.setColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
+        panel.setCornerRadii(new float[]{dp(28), dp(28), dp(28), dp(28), 0, 0, 0, 0});
+        bottom.setBackground(panel);
         screen.addView(bottom);
-        setContentView(screen);
+        // the snow lies above the whole screen but lets every touch through
+        FrameLayout stage = new FrameLayout(this);
+        stage.addView(screen);
+        snow = new Snow(this, bottom);
+        snow.setVisibility(prefs().getBoolean("snow", true) ? View.VISIBLE : View.GONE);
+        stage.addView(snow);
+        setContentView(stage);
         if (state == null) requestAccess();
         screen.setAlpha(0f);
         screen.animate().alpha(1f).setDuration(300);
@@ -580,7 +590,8 @@ public class MainActivity extends AppCompatActivity {
                 "Custom su command: " + (Access.custom.isEmpty() ? "auto" : Access.custom),
                 "Request root access: " + (prefs().getBoolean("rootStart", false) ? "on" : "off"),
                 "Request shell access: " + (prefs().getBoolean("shellStart", false) ? "on" : "off"),
-                "Space before toolbar: " + prefs().getInt("barSpace", 6) + " dp"};
+                "Space before toolbar: " + prefs().getInt("barSpace", 6) + " dp",
+                "Snow: " + (prefs().getBoolean("snow", true) ? "on" : "off")};
         new MaterialAlertDialogBuilder(this).setTitle("Settings").setItems(items, (d, i) -> {
             android.content.SharedPreferences.Editor edit = prefs().edit();
             if (i == 0) { showHidden = !showHidden; edit.putBoolean("hidden", showHidden); }
@@ -605,6 +616,13 @@ public class MainActivity extends AppCompatActivity {
                     "If root access is not obtained at startup, the app will try to use Shizuku to get shell access. "
                             + "Restart the app after changing this option.");
             if (i == 9) { spaceDialog(); return; }
+            if (i == 10) {
+                boolean on = !prefs().getBoolean("snow", true);
+                prefs().edit().putBoolean("snow", on).apply();
+                snow.setVisibility(on ? View.VISIBLE : View.GONE);
+                settings();
+                return;
+            }
             if (i >= 7) return;
             edit.apply();
             if (i == 4) { recreate(); return; }
