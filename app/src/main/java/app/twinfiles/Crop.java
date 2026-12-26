@@ -9,7 +9,7 @@ import java.io.*;
 import java.nio.file.*;
 
 final class Crop {
-    static void open(MainActivity a, File f) {
+    static void open(MainActivity a, File f, File folder) {
         Bitmap bitmap;
         try {
             bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
@@ -27,7 +27,7 @@ final class Crop {
         save.setText("Save cropped copy");
         save.setOnClickListener(v -> {
             Rect r = view.selection();
-            File out = new File(f.getParentFile(), f.getName().replaceAll("\\.\\w+$", "") + "_cropped.png");
+            File out = new File(folder, f.getName().replaceAll("\\.\\w+$", "") + "_cropped.png");
             dialog.dismiss();
             a.run(() -> {
                 try (OutputStream o = Files.newOutputStream(out.toPath(), StandardOpenOption.CREATE_NEW)) {

@@ -199,6 +199,23 @@ final class Arc {
         } catch (SevenZipException e) { throw rarError(e); }
     }
 
+    /** The file itself, or a cached copy when the path points inside an archive. */
+    static File real(android.content.Context context, File f) throws IOException {
+        File archive = find(f);
+        if (archive == null || archive.equals(f)) return f;
+        String key = archive.getPath() + archive.lastModified() + f.getParent();
+        File out = new File(context.getCacheDir(), "view/" + Integer.toHexString(key.hashCode()) + "/" + f.getName());
+        synchronized (Arc.class) {
+            if (!out.exists()) {
+                Files.createDirectories(out.getParentFile().toPath());
+                File part = new File(out.getPath() + ".part");
+                extract(archive, inner(archive, f), part);
+                if (!part.renameTo(out)) throw new IOException("Could not unpack " + f.getName());
+            }
+        }
+        return out;
+    }
+
     private static File target(String name, String what, File dest) {
         if (name.isEmpty()) return null;
         if (name.equals(what)) return dest;

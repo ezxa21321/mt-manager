@@ -25,14 +25,19 @@ final class Thumbs {
         boolean bundle = name.endsWith(".apks") || name.endsWith(".xapk");
         boolean apk = bundle || name.endsWith(".apk");
         if (!apk && !video && !xml && !name.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) return;
-        String key = f.getPath() + f.lastModified() + f.length();
+        File archive = Arc.find(f);
+        boolean packed = archive != null && !archive.equals(f);
+        // inside archives only pictures get previews
+        if (packed && !ImageViewer.isImage(name)) return;
+        String key = f.getPath() + (packed ? archive.lastModified() : f.lastModified() + f.length());
         Bitmap ready = cache.get(key);
         // app icons have their own shape, so they are drawn without the colored tile
         if (ready != null) { if (apk) view.setBackground(null); show(view, ready); return; }
         android.content.Context app = view.getContext().getApplicationContext();
         worker.execute(() -> {
             try {
-                Bitmap made = bundle ? bundleIcon(app, f) : apk ? appIcon(app, f) : video ? frame(f) : xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, info, s) -> {
+                File source = packed ? Arc.real(app, f) : f;
+                Bitmap made = bundle ? bundleIcon(app, f) : apk ? appIcon(app, f) : video ? frame(f) : xml ? render(f) : ImageDecoder.decodeBitmap(ImageDecoder.createSource(source), (d, info, s) -> {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                     float scale = Math.min(1f, 128f / Math.max(w, h));
                     d.setTargetSize(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));

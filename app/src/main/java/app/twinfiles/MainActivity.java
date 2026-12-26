@@ -181,13 +181,17 @@ public class MainActivity extends AppCompatActivity {
         name.setTextSize(14);
         name.setMaxLines(2);
         text.addView(name);
-        if (f != null && time(f) > 0 && prefs().getBoolean("dates", true)) {
-            TextView date = new TextView(this);
-            date.setText(new java.text.SimpleDateFormat("yy-MM-dd HH:mm", Locale.US).format(new Date(time(f)))
-                    + (isDir(f) ? "" : "  " + android.text.format.Formatter.formatShortFileSize(this, size(f))));
-            date.setTextSize(11);
-            date.setAlpha(0.6f);
-            text.addView(date);
+        if (f != null) {
+            String details = time(f) > 0 && prefs().getBoolean("dates", true)
+                    ? new java.text.SimpleDateFormat("yy-MM-dd HH:mm", Locale.US).format(new Date(time(f))) : "";
+            if (!isDir(f) && size(f) >= 0) details += "  " + android.text.format.Formatter.formatShortFileSize(this, size(f));
+            if (!details.isEmpty()) {
+                TextView date = new TextView(this);
+                date.setText(details.trim());
+                date.setTextSize(11);
+                date.setAlpha(0.6f);
+                text.addView(date);
+            }
         }
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         // rows shrink slightly while pressed
@@ -406,6 +410,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void open(File f, File otherDir) {
+        if (!rootMode && ImageViewer.isImage(f.getName())) {
+            List<File> images = new ArrayList<>();
+            for (File other : panes[active].files)
+                if (ImageViewer.isImage(other.getName()) && !isDir(other)) images.add(other);
+            if (!images.contains(f)) images = new ArrayList<>(Collections.singletonList(f));
+            new ImageViewer(this, images, images.indexOf(f), otherDir);
+            return;
+        }
         File archive = rootMode ? null : Arc.find(f);
         if (archive != null) {
             if (!archive.equals(f)) openInside(archive, f, otherDir);
@@ -528,33 +540,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean view(File f, String n) {
+        if (ImageViewer.isImage(n)) {
+            new ImageViewer(this, new ArrayList<>(Collections.singletonList(f)), 0, panes[1 - active].dir);
+            return true;
+        }
         if (n.matches(".*\\.(mp3|wav|ogg|m4a|flac|aac|opus)")) { Player.open(this, f); return true; }
         try {
             View content;
-            if (n.matches(".*\\.(png|jpe?g|webp|gif|bmp|heic)")) {
-                ImageView image = new ImageView(this);
-                image.setAdjustViewBounds(true);
-                android.graphics.drawable.Drawable d = android.graphics.ImageDecoder.decodeDrawable(
-                        android.graphics.ImageDecoder.createSource(f), (dec, info, src) -> {
-                            int max = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
-                            dec.setTargetSampleSize(Math.max(1, max / 2048));
-                        });
-                image.setImageDrawable(d);
-                if (d instanceof android.graphics.drawable.Animatable) ((android.graphics.drawable.Animatable) d).start();
-                image.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override public void getOutline(View v, android.graphics.Outline outline) {
-                        android.graphics.RectF r = new android.graphics.RectF(image.getDrawable().getBounds());
-                        image.getImageMatrix().mapRect(r);
-                        r.offset(image.getPaddingLeft(), image.getPaddingTop());
-                        int radius = dp(18);
-                        // the top edge is pushed above the picture, so only the bottom corners are rounded
-                        outline.setRoundRect((int) r.left, (int) r.top - radius, (int) r.right, (int) r.bottom, radius);
-                    }
-                });
-                image.setClipToOutline(true);
-                image.addOnLayoutChangeListener((v, l, t, rt, b, ol, ot, orr, ob) -> v.invalidateOutline());
-                content = image;
-            } else if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) {
+            if (n.matches(".*\\.(mp4|mkv|webm|3gp|mov)")) {
                 VideoView video = new VideoView(this);
                 video.setMinimumHeight(600);
                 video.setVideoPath(f.getPath());
@@ -572,7 +565,6 @@ public class MainActivity extends AppCompatActivity {
                 content = sample;
             } else return false;
             com.google.android.material.dialog.MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this).setTitle(f.getName()).setView(content);
-            if (content instanceof ImageView) builder.setNeutralButton("Crop", (d, w) -> Crop.open(this, f));
             builder.setPositiveButton("Close", null).show();
         } catch (Exception e) { toast("Could not open: " + e.getMessage()); }
         return true;
