@@ -276,6 +276,10 @@ public class MainActivity extends AppCompatActivity {
                     ? com.google.android.material.R.attr.materialIconButtonFilledTonalStyle
                     : com.google.android.material.R.attr.materialIconButtonStyle);
             button.setIconResource(icons[i]);
+            button.setIconPadding(0);
+            button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            button.setPadding(0, 0, 0, 0);
+            button.setGravity(Gravity.CENTER);
             button.setContentDescription(labels[i]);
             button.setOnClickListener(v -> {
                 v.animate().scaleX(0.75f).scaleY(0.75f).setDuration(80)

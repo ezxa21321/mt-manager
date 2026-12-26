@@ -1,7 +1,7 @@
 package app.twinfiles;
 
-import com.github.junrar.Archive;
-import com.github.junrar.rarfile.FileHeader;
+import net.sf.sevenzipjbinding.*;
+import net.sf.sevenzipjbinding.impl.RandomAccessFileInStream;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -41,11 +41,15 @@ final class Arc {
         if (isStream(archive)) {
             walk(archive, (name, dir, size, time, in) -> put(items, name, dir, size, time));
         } else if (isRar(archive)) {
-            try (Archive rar = new Archive(archive)) {
-                for (FileHeader h : rar.getFileHeaders())
-                    put(items, h.getFileName(), h.isDirectory(), h.getFullUnpackSize(),
-                            h.getMTime() == null ? 0 : h.getMTime().getTime());
-            } catch (Exception e) { throw rarError(e); }
+            try (RandomAccessFile file = new RandomAccessFile(archive, "r");
+                 IInArchive rar = SevenZip.openInArchive(null, new RandomAccessFileInStream(file))) {
+                for (int i = 0; i < rar.getNumberOfItems(); i++) {
+                    Long size = (Long) rar.getProperty(i, PropID.SIZE);
+                    Date time = (Date) rar.getProperty(i, PropID.LAST_MODIFICATION_TIME);
+                    put(items, (String) rar.getProperty(i, PropID.PATH), Boolean.TRUE.equals(rar.getProperty(i, PropID.IS_FOLDER)),
+                            size == null ? 0 : size, time == null ? 0 : time.getTime());
+                }
+            } catch (SevenZipException e) { throw rarError(e); }
         } else {
             try (ZipFile zip = new ZipFile(archive)) {
                 for (ZipEntry e : Collections.list(zip.entries()))
@@ -103,7 +107,7 @@ final class Arc {
     }
 
     private static IOException rarError(Exception e) {
-        return new IOException("Cannot read this RAR (RAR5 is not supported): " + e.getClass().getSimpleName(), e);
+        return new IOException("Cannot read this RAR (damaged or password protected): " + e.getMessage(), e);
     }
 
     private static String clean(String name) {
@@ -135,16 +139,7 @@ final class Arc {
             return;
         }
         if (isRar(archive)) {
-            try (Archive rar = new Archive(archive)) {
-                for (FileHeader h : rar.getFileHeaders()) {
-                    File out = target(clean(h.getFileName()), what, dest);
-                    if (out == null) continue;
-                    if (h.isDirectory()) { Files.createDirectories(out.toPath()); continue; }
-                    Files.createDirectories(out.getParentFile().toPath());
-                    try (OutputStream o = Files.newOutputStream(out.toPath())) { rar.extractFile(h, o); }
-                }
-            } catch (IOException e) { throw e;
-            } catch (Exception e) { throw rarError(e); }
+            extractRar(archive, what, dest);
             return;
         }
         try (ZipFile zip = new ZipFile(archive)) {
@@ -158,6 +153,50 @@ final class Arc {
                 }
             }
         }
+    }
+
+    /** RAR4 and RAR5 through the native 7-Zip engine. */
+    private static void extractRar(File archive, String what, File dest) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(archive, "r");
+             IInArchive rar = SevenZip.openInArchive(null, new RandomAccessFileInStream(file))) {
+            Map<Integer, File> wanted = new TreeMap<>();
+            for (int i = 0; i < rar.getNumberOfItems(); i++) {
+                File out = target(clean((String) rar.getProperty(i, PropID.PATH)), what, dest);
+                if (out == null) continue;
+                if (Boolean.TRUE.equals(rar.getProperty(i, PropID.IS_FOLDER))) Files.createDirectories(out.toPath());
+                else wanted.put(i, out);
+            }
+            int[] indices = wanted.keySet().stream().mapToInt(Integer::intValue).toArray();
+            String[] failure = {null};
+            OutputStream[] current = {null};
+            rar.extract(indices, false, new IArchiveExtractCallback() {
+                @Override public ISequentialOutStream getStream(int index, ExtractAskMode mode) throws SevenZipException {
+                    if (mode != ExtractAskMode.EXTRACT || !wanted.containsKey(index)) return null;
+                    try {
+                        File out = wanted.get(index);
+                        Files.createDirectories(out.getParentFile().toPath());
+                        current[0] = Files.newOutputStream(out.toPath());
+                    } catch (IOException e) { throw new SevenZipException(e); }
+                    OutputStream stream = current[0];
+                    return data -> {
+                        try { stream.write(data); }
+                        catch (IOException e) { throw new SevenZipException(e); }
+                        return data.length;
+                    };
+                }
+                @Override public void prepareOperation(ExtractAskMode mode) { }
+                @Override public void setOperationResult(ExtractOperationResult result) throws SevenZipException {
+                    if (result != ExtractOperationResult.OK) failure[0] = result.toString();
+                    try {
+                        if (current[0] != null) current[0].close();
+                        current[0] = null;
+                    } catch (IOException e) { throw new SevenZipException(e); }
+                }
+                @Override public void setTotal(long total) { }
+                @Override public void setCompleted(long done) { }
+            });
+            if (failure[0] != null) throw new IOException("RAR extraction failed: " + failure[0]);
+        } catch (SevenZipException e) { throw rarError(e); }
     }
 
     private static File target(String name, String what, File dest) {
