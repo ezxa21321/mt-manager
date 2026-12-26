@@ -233,6 +233,7 @@ public class MainActivity extends AppCompatActivity {
             if (rootMode) toast("Search is not available in root mode"); else Tools.search(this, panes[active].dir);
             return true;
         }).setShowAsAction(2);
+        bar.getMenu().add("Apps").setOnMenuItemClickListener(i -> { Apps.open(this, panes[0].dir, panes[1].dir); return true; });
         bar.getMenu().add("Settings").setOnMenuItemClickListener(i -> settings());
         bar.getMenu().add("Terminal").setOnMenuItemClickListener(i -> terminal());
         bar.getMenu().add("Root on/off").setOnMenuItemClickListener(i -> toggleRoot());
@@ -349,7 +350,7 @@ public class MainActivity extends AppCompatActivity {
     void reload() { for (Pane p : panes) p.load(); }
 
     private void actions(File src, File otherDir) {
-        String[] items = {"Copy →", "Move →", "Rename", "Delete", "Compress to ZIP →"};
+        String[] items = {"Copy →", "Move →", "Rename", "Delete", "Compress →"};
         new MaterialAlertDialogBuilder(this).setTitle(src.getName()).setItems(items, (d, which) -> {
             File target = new File(otherDir, src.getName());
             if (rootMode && which != 2 && which != 3) {
@@ -372,7 +373,7 @@ public class MainActivity extends AppCompatActivity {
                         if (src.getParent().equals("/")) throw new IOException("Cannot delete a system folder");
                         su("rm -rf -- " + q(src));
                     })).show();
-            if (which == 4) run(() -> zip(src, new File(otherDir, src.getName() + ".zip")));
+            if (which == 4) Pack.choose(this, src, otherDir);
         }).show();
     }
 
@@ -397,6 +398,12 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (view(f, n)) return;
+        if (n.matches(".*\\.(7z|tar|tar\\.gz|tgz)")) {
+            new MaterialAlertDialogBuilder(this).setTitle("Extract to the other pane?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Extract", (d, w) -> run(() -> Pack.unpack(f, new File(otherDir, f.getName() + "_files")))).show();
+            return;
+        }
         if (n.endsWith(".html") || n.endsWith(".htm")) { Tools.html(this, f); return; }
         if (n.endsWith(".dex")) { DexTools.open(this, f); return; }
         if (n.endsWith(".arsc")) { DexTools.arsc(this, f); return; }

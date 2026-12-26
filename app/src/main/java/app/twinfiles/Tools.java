@@ -249,7 +249,7 @@ final class Tools {
         dialog.show();
     }
 
-    private static void signWith(File apk, File file, char[] pass, int scheme) throws IOException {
+    static void signWith(File apk, File file, char[] pass, int scheme) throws IOException {
         File out = new File(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "_signed.apk");
         if (out.exists()) throw new IOException("Already exists: " + out.getName());
         try {

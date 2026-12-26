@@ -103,6 +103,11 @@ final class Installer {
         if (file.getName().toLowerCase(Locale.ROOT).endsWith(".apk"))
             button(a, row, outlined, "Sign", () -> { sheet.dismiss(); Tools.sign(a, file); });
         box.addView(row);
+        if (file.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) {
+            String[] current = {app.loadLabel(pm).toString(), name, String.valueOf(info.versionName),
+                    String.valueOf(info.getLongVersionCode()), String.valueOf(app.minSdkVersion), String.valueOf(app.targetSdkVersion)};
+            button(a, box, outlined, "Edit info", () -> { sheet.dismiss(); ManifestEditor.open(a, file, current); });
+        }
 
         Intent launch = pm.getLaunchIntentForPackage(name);
         if (installed != null) {
